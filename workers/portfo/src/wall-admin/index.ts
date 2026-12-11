@@ -2,7 +2,18 @@ import type { Env } from "../env";
 import { handleAuth, limit, requireSession } from "./auth";
 import { publishDraft, readDraft, resetDraft, saveDraft } from "./draft";
 import { json, reply, RequestError, sha256, uuidPattern } from "./http";
-import { privateMedia, storeImage } from "./media";
+import { createVideoTicket, privateMedia, storeImage } from "./media";
+import {
+  appendSharedItems,
+  createShare,
+  listShares,
+  readSharedWall,
+  requireActiveShare,
+  revokeShare,
+  saveSharedWall,
+  shareTokenDigest,
+  validateShare,
+} from "./shares";
 import { decide, listSubmissions, submissionReceipt, submit } from "./submissions";
 
 const prefix = "/internal/wall-admin";
@@ -31,6 +42,29 @@ export async function handleWallAdmin(request: Request, url: URL, env: Env) {
     }
     if (path === "POST /submissions") return await submit(env, await request.formData());
 
+    if (pathname.startsWith("/share/")) {
+      const shareDigest = shareTokenDigest(request);
+      switch (path) {
+        case "GET /share/validate":
+          return await validateShare(env.DB, shareDigest);
+        case "GET /share/wall":
+          return await readSharedWall(env.DB, shareDigest);
+        case "POST /share/media": {
+          const share = await requireActiveShare(env.DB, shareDigest);
+          return reply(await storeImage(env, await request.formData(), false, share.id));
+        }
+        case "POST /share/video-ticket": {
+          const share = await requireActiveShare(env.DB, shareDigest);
+          return reply(await createVideoTicket(env, await request.formData(), false, share.id));
+        }
+        case "POST /share/items":
+          return await appendSharedItems(env, shareDigest, await json(request));
+        case "PUT /share/wall":
+          return await saveSharedWall(env, shareDigest, await json(request));
+      }
+      return reply({ error: "Route not found." }, 404);
+    }
+
     await requireSession(env.DB, token);
     switch (path) {
       case "GET /draft":
@@ -49,11 +83,19 @@ export async function handleWallAdmin(request: Request, url: URL, env: Env) {
       }
       case "POST /media":
         return reply(await storeImage(env, await request.formData(), true));
+      case "POST /media/video-ticket":
+        return reply(await createVideoTicket(env, await request.formData(), true));
       case "GET /submissions":
         return await listSubmissions(env.DB, url.searchParams);
+      case "GET /shares":
+        return await listShares(env.DB);
+      case "POST /shares":
+        return await createShare(env.DB, await json(request));
     }
-    const image = /^GET \/media\/([a-f0-9]{64})\/(thumbnail|detail)$/.exec(path);
-    if (image?.[1] && image[2]) return await privateMedia(env, image[1], image[2]);
+    const revokeId = /^POST \/shares\/([^/]+)\/revoke$/.exec(path)?.[1];
+    if (revokeId && uuidPattern.test(revokeId)) return await revokeShare(env.DB, revokeId);
+    const media = /^GET \/media\/([a-f0-9]{64})\/(thumbnail|detail|poster|video)$/.exec(path);
+    if (media?.[1] && media[2]) return await privateMedia(env, request, media[1], media[2]);
     const review = /^POST \/submissions\/([^/]+)\/decision$/.exec(path)?.[1];
     if (review && uuidPattern.test(review))
       return await decide(env.DB, review, await json(request));

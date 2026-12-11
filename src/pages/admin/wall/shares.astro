@@ -1,0 +1,89 @@
+---
+import Portal from "~/components/wall-admin/Portal.astro";
+import WallTabs from "~/components/wall-admin/WallTabs.astro";
+import { ownerRedirect, ownerSession, privatePage } from "~/lib/wall-admin/server";
+
+export const prerender = false;
+privatePage(Astro);
+const session = await ownerSession(Astro);
+if (session === "signed-out") return ownerRedirect("/login");
+if (session === "unavailable") Astro.response.status = 503;
+---
+
+<Portal title="Share links" area="wall">
+  <section class="owner-heading">
+    <h1>Wall</h1>
+    <WallTabs view="shares" />
+  </section>
+  {session === "unavailable" ? (
+    <p>
+      The owner service is temporarily unavailable. <a href="/admin/wall/shares">Try again</a>
+    </p>
+  ) : (
+    <section class="owner-shares" aria-labelledby="shares-heading">
+      <h2 id="shares-heading">Shareable edit links</h2>
+      <p class="owner-share-intro">
+        Anyone with an active link can enter their name and upload or edit directly on the live wall
+        without waiting for your approval.
+      </p>
+
+      <div class="owner-panel">
+        <form id="create-share-form">
+          <label for="share-label">Label (optional)</label>
+          <input
+            id="share-label"
+            name="label"
+            maxlength="100"
+            placeholder="e.g. Da Lat trip friends"
+          />
+
+          <label for="share-permission">Permission</label>
+          <select id="share-permission" name="permission">
+            <option value="edit">Edit &amp; upload (add media, edit, move, delete)</option>
+            <option value="upload">Upload only (add media &amp; arrange own uploads)</option>
+          </select>
+
+          <label for="share-folder">Folder scope</label>
+          <select id="share-folder" name="folderId">
+            <option value="root">All memories (entire wall)</option>
+          </select>
+
+          <label for="share-expiry">Expiration</label>
+          <select id="share-expiry" name="expiresInHours">
+            <option value="">Never expires</option>
+            <option value="24">24 hours</option>
+            <option value="168">7 days</option>
+            <option value="720">30 days</option>
+          </select>
+
+          <div class="owner-share-actions">
+            <button type="submit" class="owner-primary" id="create-share-submit">
+              Create share link
+            </button>
+          </div>
+          <p id="create-share-status" role="status"></p>
+        </form>
+      </div>
+
+      <div id="share-created" class="owner-share-created" hidden>
+        <p class="owner-share-created-title">Share link created — copy it now (shown once):</p>
+        <div class="owner-share-copy-row">
+          <input id="share-created-url" type="text" readonly aria-label="Created share URL" />
+          <button type="button" id="copy-share-url">
+            Copy link
+          </button>
+        </div>
+        <p id="copy-share-status" role="status"></p>
+      </div>
+
+      <h3>Existing links</h3>
+      <p id="share-feedback" role="status">
+        Loading share links…
+      </p>
+      <div id="share-list"></div>
+    </section>
+  )}
+  <script>
+    import "~/scripts/wall-shares";
+  </script>
+</Portal>

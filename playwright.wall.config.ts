@@ -17,7 +17,7 @@ if (worker.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes
 
 export default defineConfig({
   testDir: "e2e",
-  testMatch: "wall-admin.spec.ts",
+  testMatch: /wall-(?:admin|share)\.spec\.ts/,
   workers: 1,
   fullyParallel: false,
   retries: 0,

@@ -1,7 +1,19 @@
 ---
 import "~/styles/wall.css";
 
-const { hosted = false } = Astro.props;
+interface Props {
+  hosted?: boolean;
+  share?: {
+    id: string;
+    label: string;
+    permission: "edit" | "upload";
+    folderId: string;
+  };
+}
+
+const { hosted = false, share } = Astro.props;
+const editable = hosted || Boolean(share);
+const mode = hosted ? "hosted" : share ? "share" : "public";
 ---
 
 <section
@@ -9,7 +21,11 @@ const { hosted = false } = Astro.props;
   id="wall-app"
   aria-label="Personal wall"
   data-index-open="false"
+  data-wall-mode={mode}
   data-hosted={hosted ? "true" : undefined}
+  data-share-id={share?.id}
+  data-share-permission={share?.permission}
+  data-share-folder={share?.folderId}
 >
   <div class="wall-toolbar">
     <button id="index-toggle" type="button" aria-expanded="false" aria-controls="wall-index">
@@ -20,15 +36,15 @@ const { hosted = false } = Astro.props;
       <button id="expand-all" type="button" aria-pressed="false">
         Expand all
       </button>
-      {!hosted && (
+      {!editable && (
         <button id="wall-contribute" type="button">
           Contribute
         </button>
       )}
     </div>
   </div>
-  <div class="wall-actions" id="wall-actions" hidden={!hosted}>
-    {hosted && (
+  <div class="wall-actions" id="wall-actions" hidden={!editable}>
+    {editable && (
       <>
         <button id="add-folder" type="button">
           + Folder
@@ -37,7 +53,7 @@ const { hosted = false } = Astro.props;
           + Note
         </button>
         <button id="add-photo" type="button">
-          + Photos
+          + Media
         </button>
         <button id="add-folder-upload" type="button">
           + Upload folder
@@ -75,6 +91,13 @@ const { hosted = false } = Astro.props;
     <p class="wall-noscript">Enable JavaScript to browse the wall.</p>
   </noscript>
 </section>
+<div
+  id="wall-context-menu"
+  class="wall-context-menu"
+  role="menu"
+  aria-label="Wall actions"
+  hidden
+></div>
 <dialog id="wall-detail" class="wall-dialog" aria-labelledby="wall-detail-title">
   <form method="dialog">
     <button class="wall-close" aria-label="Close detail">

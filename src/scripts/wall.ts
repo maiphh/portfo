@@ -1,7 +1,18 @@
+import gsap from "gsap";
 import { WORKER_URL, apiUrl } from "~/lib/api";
 import { apiMessage, OwnerApiError, ownerRequest } from "~/lib/wall-admin/client";
+import {
+  formatDuration,
+  isImageFile,
+  isMediaFile,
+  isVideoFile,
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  MEDIA_ACCEPT,
+  uploadVideoWithTicket,
+} from "~/lib/wall-admin/media-client";
 
-type Kind = "folder" | "photo" | "note";
+type Kind = "folder" | "photo" | "video" | "note";
 type Item = {
   id: string;
   parent: string;
@@ -17,6 +28,11 @@ type Item = {
   mediaId?: string;
   width?: number;
   height?: number;
+  duration?: number;
+  mimeType?: string;
+  hasPoster?: boolean;
+  addedBy?: string;
+  shareId?: string;
 };
 const $ = <T extends HTMLElement>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -30,18 +46,32 @@ const tree = $("#wall-tree");
 const crumbs = $("#wall-crumbs");
 const detail = $<HTMLDialogElement>("#wall-detail");
 const detailContent = $("#wall-detail-content");
+const contextMenu = maybe<HTMLDivElement>("#wall-context-menu");
 const app = $("#wall-app");
-const hosted = app.dataset.hosted === "true";
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const shouldAnimate = () => !reducedMotion.matches;
+const mode =
+  (app.dataset.wallMode as "public" | "hosted" | "share" | undefined) ??
+  (app.dataset.hosted === "true" ? "hosted" : "public");
+const hosted = mode === "hosted";
+const isShare = mode === "share";
+const editable = hosted || isShare;
 const hostedApi = "/api/admin/wall";
-const mediaUrl = (id: string, variant: "thumbnail" | "detail") =>
+const shareId = app.dataset.shareId || "";
+const sharePermission = (app.dataset.sharePermission as "edit" | "upload" | undefined) || "edit";
+const shareFolder = app.dataset.shareFolder || "root";
+const shareDialog = maybe<HTMLDialogElement>("#wall-share-name");
+const shareToken = shareDialog?.dataset.shareToken || "";
+const shareApiBase = shareToken ? `/api/wall/share/${encodeURIComponent(shareToken)}` : "";
+
+const mediaUrl = (id: string, variant: "thumbnail" | "detail" | "poster" | "video") =>
   hosted ? `${hostedApi}/media/${id}/${variant}` : apiUrl(`/wall/media/${id}/${variant}`);
 const index = $("#wall-index");
 const indexToggle = $("#index-toggle");
 const expandButton = $("#expand-all");
 const actions = $("#wall-actions");
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const isImageFile = (file: File) =>
-  IMAGE_TYPES.has(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+const zoomLevel = $("#zoom-level");
+let lastZoomText = "";
 const fileTitle = (file: File) =>
   file.name
     .replace(/\.[^.]+$/, "")
@@ -61,11 +91,24 @@ type HostedDraft = {
   activeRevision: string | null;
   items: Item[];
 };
+type ShareWallResponse = {
+  revision: string | null;
+  items: Item[];
+};
 let serverDraft: Omit<HostedDraft, "items"> | undefined;
 let hostedDirty = false;
 let busy = false;
 let stale = false;
 let leaving = false;
+let shareRevision: string | null = null;
+let shareContributorName = "";
+let shareStale = false;
+let shareSaveChain: Promise<void> = Promise.resolve();
+let cameraTween: gsap.core.Tween | null = null;
+let cardEntranceTween: gsap.core.Tween | null = null;
+let detailTimeline: gsap.core.Timeline | null = null;
+let activeDetailTrigger: HTMLElement | null = null;
+let closingDetail = false;
 let current = "root",
   editing = false,
   scale = 1,
@@ -95,22 +138,134 @@ const escapeHTML = (value: string) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
   );
+function inSubtree(targetId: string, rootId: string) {
+  if (rootId === "root" || targetId === rootId) return true;
+  let node = items.find((item) => item.id === targetId);
+  const seen = new Set<string>();
+  while (node && !seen.has(node.id)) {
+    if (node.parent === rootId) return true;
+    seen.add(node.id);
+    const parentId = node.parent;
+    node = items.find((item) => item.id === parentId);
+  }
+  return false;
+}
+function canCreateInCurrentFolder() {
+  if (hosted) return true;
+  if (!isShare) return false;
+  return editing && !shareStale && Boolean(shareContributorName) && inSubtree(current, shareFolder);
+}
+function canModifyItem(item: Item) {
+  if (!editing || expanded) return false;
+  if (hosted) return true;
+  if (!isShare || shareStale || !shareContributorName) return false;
+  if (shareFolder !== "root" && (item.id === shareFolder || !inSubtree(item.id, shareFolder))) {
+    return false;
+  }
+  if (sharePermission === "upload" && item.shareId !== shareId) {
+    return false;
+  }
+  return true;
+}
+function setShareStatus(message: string) {
+  const statusEl = maybe("#share-wall-status");
+  if (statusEl) statusEl.textContent = message;
+  const reloadBtn = maybe<HTMLButtonElement>("#share-reload-wall");
+  if (reloadBtn) reloadBtn.hidden = !shareStale;
+}
+function queueShareSave() {
+  if (!isShare || !shareApiBase || !shareContributorName) return;
+  setShareStatus("Saving changes…");
+  const snapshot = structuredClone(items);
+  shareSaveChain = shareSaveChain.then(async () => {
+    try {
+      const result = await ownerRequest<ShareWallResponse>(`${shareApiBase}/wall`, {
+        method: "PUT",
+        json: {
+          contributorName: shareContributorName,
+          baseRevision: shareRevision,
+          items: snapshot,
+        },
+      });
+      shareRevision = result.revision;
+      shareStale = false;
+      setShareStatus("Saved to wall.");
+    } catch (error) {
+      if (error instanceof OwnerApiError && error.status === 409) {
+        shareStale = true;
+        setShareStatus("Someone else updated the wall. Reload to continue.");
+        syncControls();
+      } else {
+        setShareStatus(apiMessage(error));
+      }
+    }
+  });
+}
 function save() {
-  if (!hosted) return;
-  hostedDirty = true;
-  hostedControls("Unsaved changes.");
+  if (hosted) {
+    hostedDirty = true;
+    hostedControls("Unsaved changes.");
+    return;
+  }
+  if (isShare) {
+    queueShareSave();
+  }
 }
 function transform() {
-  world.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
-  $("#zoom-level").textContent = `${Math.round(scale * 100)}%`;
+  world.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0) scale(${scale})`;
+  const nextZoom = `${Math.round(scale * 100)}%`;
+  if (nextZoom !== lastZoomText) {
+    lastZoomText = nextZoom;
+    zoomLevel.textContent = nextZoom;
+  }
 }
 function limitScale(next: number) {
   return Math.max(Math.min(0.3, fitScale), Math.min(2.2, next));
 }
-function zoom(next: number, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
+function animateCameraTo(target: { x: number; y: number; scale: number }, duration = 0.28) {
+  cameraTween?.kill();
+  cameraTween = null;
+  if (!shouldAnimate() || duration <= 0) {
+    offsetX = target.x;
+    offsetY = target.y;
+    scale = target.scale;
+    transform();
+    return;
+  }
+  const proxy = { x: offsetX, y: offsetY, scale };
+  cameraTween = gsap.to(proxy, {
+    x: target.x,
+    y: target.y,
+    scale: target.scale,
+    duration,
+    ease: "power3.out",
+    onUpdate: () => {
+      offsetX = proxy.x;
+      offsetY = proxy.y;
+      scale = proxy.scale;
+      transform();
+    },
+    onComplete: () => {
+      cameraTween = null;
+    },
+  });
+}
+function zoom(
+  next: number,
+  x = canvas.clientWidth / 2,
+  y = canvas.clientHeight / 2,
+  animate = false,
+) {
   const newScale = limitScale(next);
-  offsetX = x - ((x - offsetX) * newScale) / scale;
-  offsetY = y - ((y - offsetY) * newScale) / scale;
+  const nextX = x - ((x - offsetX) * newScale) / scale;
+  const nextY = y - ((y - offsetY) * newScale) / scale;
+  if (animate) {
+    animateCameraTo({ x: nextX, y: nextY, scale: newScale }, 0.2);
+    return;
+  }
+  cameraTween?.kill();
+  offsetX = nextX;
+  offsetY = nextY;
   scale = newScale;
   transform();
 }
@@ -122,11 +277,11 @@ function bounds(elements: HTMLElement[]) {
   const bottom = Math.max(...elements.map((el) => el.offsetTop + el.offsetHeight));
   return { left, top, width: right - left, height: bottom - top };
 }
-function fit() {
+function computeFit() {
   const area = bounds(Array.from(world.children, (element) => element as HTMLElement));
   canvasWidth = canvas.clientWidth;
   canvasHeight = canvas.clientHeight;
-  if (!canvasWidth || !canvasHeight) return;
+  if (!canvasWidth || !canvasHeight) return null;
   const usableHeight = Math.max(1, canvasHeight - 52);
   const padding = expanded ? 70 : 100;
   fitScale = Math.min(
@@ -134,10 +289,52 @@ function fit() {
     canvasWidth / (area.width + padding),
     usableHeight / (area.height + padding),
   );
-  scale = fitScale;
-  offsetX = (canvasWidth - area.width * scale) / 2 - area.left * scale;
-  offsetY = (usableHeight - area.height * scale) / 2 - area.top * scale;
-  transform();
+  return {
+    scale: fitScale,
+    x: (canvasWidth - area.width * fitScale) / 2 - area.left * fitScale,
+    y: (usableHeight - area.height * fitScale) / 2 - area.top * fitScale,
+  };
+}
+function fit(animate = false) {
+  const target = computeFit();
+  if (!target) return;
+  animateCameraTo(target, animate ? 0.3 : 0);
+}
+function animateWorldEntrance(style: "folder" | "overview") {
+  cardEntranceTween?.kill();
+  cardEntranceTween = null;
+  if (!shouldAnimate()) return;
+  const allTargets =
+    style === "folder"
+      ? Array.from(world.querySelectorAll<HTMLElement>(".wall-item"))
+      : Array.from(world.querySelectorAll<HTMLElement>(":scope > .wall-item, :scope > .wall-zone"));
+  const targets = allTargets.slice(0, 40);
+  if (!targets.length) return;
+  const each = Math.min(0.022, 0.2 / targets.length);
+  cardEntranceTween = gsap.fromTo(
+    targets,
+    {
+      opacity: 0,
+      scale: style === "folder" ? 0.9 : 0.95,
+      y: style === "folder" ? 16 : 10,
+      rotation: (_i, el) => Number((el as HTMLElement).dataset.rotation || 0),
+      force3D: true,
+    },
+    {
+      opacity: 1,
+      scale: 1,
+      y: 0,
+      rotation: (_i, el) => Number((el as HTMLElement).dataset.rotation || 0),
+      duration: 0.32,
+      ease: "power3.out",
+      stagger: each,
+      force3D: true,
+      clearProps: "transform,opacity",
+      onComplete: () => {
+        cardEntranceTween = null;
+      },
+    },
+  );
 }
 function setIndex(open: boolean) {
   app.dataset.indexOpen = String(open);
@@ -147,7 +344,7 @@ function setIndex(open: boolean) {
 function syncControls() {
   expandButton.setAttribute("aria-pressed", String(expanded));
   expandButton.textContent = expanded ? "Collapse all" : "Expand all";
-  actions.hidden = !hosted || !editing || expanded;
+  actions.hidden = !editable || !editing || expanded || (isShare && !canCreateInCurrentFolder());
 }
 function setCurrentFolder(id: string) {
   app.dataset.currentFolder = id;
@@ -164,7 +361,8 @@ function path(id: string) {
   }
   return result;
 }
-function enter(id: string, focusCanvas = false, updateHistory = true) {
+function enter(id: string, focusCanvas = false, updateHistory = true, animate = true) {
+  closeContextMenu();
   if (updateHistory) {
     const url = new URL(location.href);
     if (id === "root") url.searchParams.delete("folder");
@@ -177,10 +375,26 @@ function enter(id: string, focusCanvas = false, updateHistory = true) {
   folderView = undefined;
   if (mobileIndex.matches) setIndex(false);
   render();
-  fit();
+  const target = computeFit();
+  if (target) {
+    if (animate && shouldAnimate()) {
+      const cx = canvas.clientWidth / 2;
+      const cy = canvas.clientHeight / 2;
+      const startScale = target.scale * 0.94;
+      offsetX = cx - ((cx - target.x) * startScale) / target.scale;
+      offsetY = cy - ((cy - target.y) * startScale) / target.scale;
+      scale = startScale;
+      transform();
+      animateCameraTo(target, 0.32);
+    } else {
+      animateCameraTo(target, 0);
+    }
+  }
+  animateWorldEntrance("folder");
   if (focusCanvas) canvas.focus({ preventScroll: true });
 }
 function toggleOverview() {
+  closeContextMenu();
   if (!expanded) {
     folderView = {
       x: (canvas.clientWidth / 2 - offsetX) / scale,
@@ -190,14 +404,18 @@ function toggleOverview() {
   }
   expanded = !expanded;
   render();
-  fit();
   if (!expanded && folderView) {
-    scale = folderView.scale;
-    offsetX = canvas.clientWidth / 2 - folderView.x * scale;
-    offsetY = canvas.clientHeight / 2 - folderView.y * scale;
+    const target = {
+      scale: folderView.scale,
+      x: canvas.clientWidth / 2 - folderView.x * folderView.scale,
+      y: canvas.clientHeight / 2 - folderView.y * folderView.scale,
+    };
     folderView = undefined;
-    transform();
+    animateCameraTo(target, shouldAnimate() ? 0.3 : 0);
+  } else {
+    fit(shouldAnimate());
   }
+  animateWorldEntrance(expanded ? "overview" : "folder");
 }
 function folderChildren(id: string) {
   return items.filter((item) => item.parent === id);
@@ -218,21 +436,39 @@ function folderList() {
 }
 function renderCard(item: Item) {
   const { id, kind, x, y } = item;
-  const label = item.title.trim() || (kind === "photo" ? "Photo" : "Untitled");
+  const label =
+    item.title.trim() || (kind === "photo" ? "Photo" : kind === "video" ? "Video" : "Untitled");
   const title = escapeHTML(item.title);
   const safeLabel = escapeHTML(label);
-  const move =
-    editing && !expanded
-      ? `<div class="item-actions"><button type="button" data-edit="${escapeHTML(id)}" aria-label="Edit ${safeLabel}">Edit</button><button type="button" data-move="${escapeHTML(id)}" aria-label="Move ${safeLabel} to another folder">Move</button><button type="button" data-delete="${escapeHTML(id)}" aria-label="Delete ${safeLabel}">×</button></div>`
-      : "";
+  const move = canModifyItem(item)
+    ? `<div class="item-actions"><button type="button" data-edit="${escapeHTML(id)}" aria-label="Edit ${safeLabel}">Edit</button><button type="button" data-move="${escapeHTML(id)}" aria-label="Move ${safeLabel} to another folder">Move</button><button type="button" data-delete="${escapeHTML(id)}" aria-label="Delete ${safeLabel}">×</button></div>`
+    : "";
+  const author = item.addedBy?.trim()
+    ? `<span class="item-author">by ${escapeHTML(item.addedBy.trim())}</span>`
+    : "";
   let content = "";
-  if (kind === "photo")
-    content = `<img src="${escapeHTML((item.mediaId ? mediaUrl(item.mediaId, "thumbnail") : item.src) || "")}" alt="" loading="lazy" draggable="false"><div class="item-label">${item.title.trim() ? `<span>${title}</span>` : ""}<span aria-hidden="true">↗</span></div>`;
-  if (kind === "note") content = `<p>${escapeHTML(item.text || "")}</p><small>${title}</small>`;
-  if (kind === "folder")
+  if (kind === "photo") {
+    content = `<img src="${escapeHTML((item.mediaId ? mediaUrl(item.mediaId, "thumbnail") : item.src) || "")}" alt="" loading="lazy" draggable="false"><div class="item-label">${item.title.trim() ? `<span>${title}</span>` : ""}${author}<span aria-hidden="true">↗</span></div>`;
+  }
+  if (kind === "video") {
+    const durationLabel = formatDuration(item.duration);
+    const thumb =
+      item.hasPoster && item.mediaId
+        ? `<img src="${escapeHTML(mediaUrl(item.mediaId, "poster"))}" alt="" loading="lazy" draggable="false">`
+        : `<div class="video-placeholder" aria-hidden="true"><span>▶</span></div>`;
+    content = `<div class="video-frame">${thumb}<span class="video-badge" aria-hidden="true">▶ ${escapeHTML(durationLabel || "VIDEO")}</span></div><div class="item-label">${item.title.trim() ? `<span>${title}</span>` : ""}${author}<span aria-hidden="true">↗</span></div>`;
+  }
+  if (kind === "note") {
+    const noteMeta = item.addedBy?.trim()
+      ? `${title} · by ${escapeHTML(item.addedBy.trim())}`
+      : title;
+    content = `<p>${escapeHTML(item.text || "")}</p><small>${noteMeta}</small>`;
+  }
+  if (kind === "folder") {
     content = `<div class="folder-tab"></div><div class="folder-face"><span aria-hidden="true">↗</span><strong>${title}</strong><small>${itemCount(folderChildren(id).length)}</small></div>`;
+  }
   const action = kind === "folder" ? "Preview folder" : `View ${kind}`;
-  return `<div class="wall-item ${kind}" role="button" tabindex="0" aria-label="${action}: ${safeLabel}" data-id="${escapeHTML(id)}" style="left:${x}px;top:${y}px;--rotation:${item.rotation || 0}deg">${move}${content}</div>`;
+  return `<div class="wall-item ${kind}" role="button" tabindex="0" aria-label="${action}: ${safeLabel}" data-id="${escapeHTML(id)}" data-rotation="${item.rotation || 0}" style="left:${x}px;top:${y}px;--rotation:${item.rotation || 0}deg">${move}${content}</div>`;
 }
 function itemCount(count: number) {
   return `${count} ${count === 1 ? "item" : "items"}`;
@@ -384,7 +620,7 @@ function showFolder(id: string, trigger: HTMLElement) {
   const description = folderDescription(folder);
   const parentPath = [rootFolder, ...path(id).slice(0, -1)];
   const edit =
-    editing && !expanded && "kind" in folder
+    "kind" in folder && canModifyItem(folder)
       ? '<button type="button" data-edit-folder>Edit details</button>'
       : "";
   detailContent.innerHTML = `<div class="wall-folder-preview">
@@ -405,9 +641,225 @@ function showFolder(id: string, trigger: HTMLElement) {
   });
   openDetail(trigger);
 }
+function measurePickupTransform(trigger: HTMLElement, fromRect?: DOMRect) {
+  const sourceRect = fromRect ?? trigger.getBoundingClientRect();
+  const toRect = detail.getBoundingClientRect();
+  const dx = sourceRect.left + sourceRect.width / 2 - (toRect.left + toRect.width / 2);
+  const dy = sourceRect.top + sourceRect.height / 2 - (toRect.top + toRect.height / 2);
+  const startScale = Math.max(
+    0.22,
+    Math.min(
+      0.88,
+      Math.min(
+        sourceRect.width / Math.max(1, toRect.width),
+        sourceRect.height / Math.max(1, toRect.height),
+      ),
+    ),
+  );
+  const rotation = Number(trigger.dataset.rotation || 0);
+  return { dx, dy, startScale, rotation };
+}
 function openDetail(trigger: HTMLElement) {
+  closeContextMenu();
+  activeDetailTrigger?.classList.remove("is-picked-up");
+  activeDetailTrigger = trigger;
+  const isCard = trigger.classList.contains("wall-item");
+  const fromRect = trigger.getBoundingClientRect();
   trigger.focus({ preventScroll: true });
+  detail.classList.remove("is-closing");
   detail.showModal();
+  if (!shouldAnimate()) return;
+  detailTimeline?.kill();
+  detailTimeline = null;
+  gsap.killTweensOf(detail);
+  gsap.set(detail, { clearProps: "transform,opacity" });
+
+  if (isCard) {
+    trigger.classList.add("is-picked-up");
+    const { dx, dy, startScale, rotation } = measurePickupTransform(trigger, fromRect);
+    const startRot = rotation !== 0 ? rotation : -1.5;
+    const textTargets = detailContent.querySelectorAll("h2, p");
+    detailTimeline = gsap
+      .timeline({
+        onComplete: () => {
+          detailTimeline = null;
+          gsap.set(detail, { clearProps: "transform,opacity" });
+        },
+      })
+      .fromTo(
+        detail,
+        {
+          x: dx,
+          y: dy,
+          scale: startScale,
+          rotation: startRot,
+          opacity: 0.88,
+          force3D: true,
+        },
+        {
+          x: 0,
+          y: 0,
+          scale: 1,
+          rotation: 0,
+          opacity: 1,
+          duration: 0.38,
+          ease: "expo.out",
+          force3D: true,
+        },
+        0,
+      );
+    if (textTargets.length) {
+      detailTimeline.fromTo(
+        textTargets,
+        { opacity: 0, y: 6 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.22,
+          stagger: 0.03,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        },
+        0.12,
+      );
+    }
+    return;
+  }
+
+  const toRect = detail.getBoundingClientRect();
+  const dx = Math.max(
+    -220,
+    Math.min(220, (fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2)) * 0.35),
+  );
+  const dy = Math.max(
+    -180,
+    Math.min(180, (fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2)) * 0.35),
+  );
+  gsap.fromTo(
+    detail,
+    { x: dx, y: dy, scale: 0.88, opacity: 0, force3D: true },
+    {
+      x: 0,
+      y: 0,
+      scale: 1,
+      opacity: 1,
+      duration: 0.26,
+      ease: "power3.out",
+      force3D: true,
+      clearProps: "transform,opacity",
+    },
+  );
+  if (detailContent.children.length) {
+    gsap.fromTo(
+      detailContent.children,
+      { opacity: 0, y: 8 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.2,
+        delay: 0.04,
+        stagger: 0.03,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      },
+    );
+  }
+}
+function closeDetail() {
+  if (!detail.open || closingDetail) return;
+  if (!shouldAnimate()) {
+    detail.close();
+    return;
+  }
+  closingDetail = true;
+  detailTimeline?.kill();
+  detailTimeline = null;
+  gsap.killTweensOf(detail);
+  for (const video of detailContent.querySelectorAll("video")) {
+    video.pause();
+  }
+  detail.classList.add("is-closing");
+
+  const trigger = activeDetailTrigger;
+  if (trigger && trigger.isConnected && trigger.classList.contains("wall-item")) {
+    gsap.set(detail, { clearProps: "transform,opacity" });
+    const { dx, dy, startScale, rotation } = measurePickupTransform(trigger);
+    const textTargets = detailContent.querySelectorAll("h2, p");
+    detailTimeline = gsap
+      .timeline({
+        onComplete: () => {
+          trigger.classList.remove("is-picked-up");
+          closingDetail = false;
+          detailTimeline = null;
+          detail.close();
+        },
+      })
+      .to(
+        detail,
+        {
+          x: dx,
+          y: dy,
+          scale: startScale,
+          rotation,
+          duration: 0.28,
+          ease: "power3.inOut",
+          force3D: true,
+        },
+        0,
+      )
+      .call(() => trigger.classList.remove("is-picked-up"), [], 0.2)
+      .to(detail, { opacity: 0, duration: 0.08, ease: "power1.in" }, 0.2);
+    if (textTargets.length) {
+      detailTimeline.to(textTargets, { opacity: 0, duration: 0.1, ease: "power1.out" }, 0);
+    }
+    return;
+  }
+
+  gsap.to(detail, {
+    opacity: 0,
+    scale: 0.92,
+    y: 10,
+    duration: 0.16,
+    ease: "power2.in",
+    force3D: true,
+    onComplete: () => {
+      closingDetail = false;
+      detail.close();
+    },
+  });
+}
+detail.querySelector("form")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  closeDetail();
+});
+detail.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeDetail();
+});
+detail.addEventListener("click", (event) => {
+  if (event.target === detail) closeDetail();
+});
+detail.addEventListener("close", () => {
+  detailTimeline?.kill();
+  detailTimeline = null;
+  closingDetail = false;
+  detail.classList.remove("is-closing");
+  activeDetailTrigger?.classList.remove("is-picked-up");
+  activeDetailTrigger = null;
+  gsap.killTweensOf(detail);
+  gsap.set(detail, { clearProps: "transform,opacity" });
+  for (const video of detailContent.querySelectorAll("video")) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+});
+function fittedMediaBox(width?: number, height?: number) {
+  if (!width || !height) return null;
+  const maxW = Math.max(120, Math.min(window.innerWidth * 0.9 - 32, 688));
+  const maxH = Math.max(120, window.innerHeight * 0.65);
+  const ratio = Math.min(1, maxW / width, maxH / height);
+  return { width: Math.round(width * ratio), height: Math.round(height * ratio) };
 }
 function openItem(id: string, trigger: HTMLElement) {
   const item = items.find((i) => i.id === id);
@@ -416,13 +868,41 @@ function openItem(id: string, trigger: HTMLElement) {
     showFolder(id, trigger);
     return;
   }
-  const detailTitle = item.title.trim() || (item.kind === "photo" ? "Photo" : "Untitled");
-  detailContent.innerHTML = `${item.kind === "photo" ? `<img src="${escapeHTML((item.mediaId ? mediaUrl(item.mediaId, "detail") : item.src) || "")}" alt="${escapeHTML(item.alt || detailTitle)}">` : ""}<h2 id="wall-detail-title">${escapeHTML(detailTitle)}</h2><p>${escapeHTML(item.text || "")}</p>`;
+  const detailTitle =
+    item.title.trim() ||
+    (item.kind === "photo" ? "Photo" : item.kind === "video" ? "Video" : "Untitled");
+  const authorLine = item.addedBy?.trim()
+    ? `<p class="wall-detail-author">Added by ${escapeHTML(item.addedBy.trim())}</p>`
+    : "";
+  const box = fittedMediaBox(item.width, item.height);
+  let mediaMarkup = "";
+  if (item.kind === "photo") {
+    const thumbBg = item.mediaId
+      ? `;background:url('${escapeHTML(mediaUrl(item.mediaId, "thumbnail"))}') center/contain no-repeat`
+      : "";
+    const photoAttrs = box
+      ? ` width="${box.width}" height="${box.height}" style="width:${box.width}px;height:${box.height}px${thumbBg}"`
+      : thumbBg
+        ? ` style="${thumbBg.slice(1)}"`
+        : "";
+    mediaMarkup = `<img src="${escapeHTML((item.mediaId ? mediaUrl(item.mediaId, "detail") : item.src) || "")}" alt="${escapeHTML(item.alt || detailTitle)}"${photoAttrs}>`;
+  } else if (item.kind === "video") {
+    const src = (item.mediaId ? mediaUrl(item.mediaId, "video") : item.src) || "";
+    const posterAttr =
+      item.hasPoster && item.mediaId
+        ? ` poster="${escapeHTML(mediaUrl(item.mediaId, "poster"))}"`
+        : "";
+    const videoAttrs = box
+      ? ` width="${box.width}" height="${box.height}" style="width:${box.width}px;height:${box.height}px"`
+      : "";
+    mediaMarkup = `<video controls playsinline preload="metadata" src="${escapeHTML(src)}"${posterAttr}${videoAttrs}></video>`;
+  }
+  detailContent.innerHTML = `${mediaMarkup}<h2 id="wall-detail-title">${escapeHTML(detailTitle)}</h2>${authorLine}<p>${escapeHTML(item.text || "")}</p>`;
   openDetail(trigger);
 }
 function moveItem(id: string) {
   const item = items.find((i) => i.id === id);
-  if (!item) return;
+  if (!item || !canModifyItem(item)) return;
   const invalid = new Set([id]);
   let changed = true;
   while (changed) {
@@ -434,7 +914,7 @@ function moveItem(id: string) {
       }
     });
   }
-  const options = [
+  const allOptions = [
     { id: "root", title: "All memories" },
     ...items
       .filter((i) => i.kind === "folder" && !invalid.has(i.id))
@@ -445,6 +925,10 @@ function moveItem(id: string) {
           .join(" / "),
       })),
   ];
+  const options =
+    isShare && shareFolder !== "root"
+      ? allOptions.filter((option) => option.id !== "root" && inSubtree(option.id, shareFolder))
+      : allOptions;
   showEditor(
     `Move ${item.title}`,
     `<label for="destination">Destination</label><select id="destination" name="destination">${options.map((o) => `<option value="${escapeHTML(o.id)}" ${o.id === item.parent ? "selected" : ""}>${escapeHTML(o.title)}</option>`).join("")}</select>${coordinates({ x: 100, y: 100 })}`,
@@ -503,15 +987,19 @@ world.addEventListener("keydown", (e) => {
   }
 });
 canvas.addEventListener("pointerdown", (e) => {
+  closeContextMenu();
+  if (e.pointerType === "mouse" && e.button !== 0) return;
   if ((e.target as HTMLElement).closest("button")) return;
+  cameraTween?.kill();
   (e.target as HTMLElement).setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const item = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
-  if (editing && !expanded && item && pointers.size === 1) {
+  if (item && pointers.size === 1) {
     const data = items.find((i) => i.id === item.dataset.id);
-    if (!data) return;
-    drag = { id: data.id, x: e.clientX, y: e.clientY, ix: data.x, iy: data.y, moved: false };
-    return;
+    if (data && canModifyItem(data)) {
+      drag = { id: data.id, x: e.clientX, y: e.clientY, ix: data.x, iy: data.y, moved: false };
+      return;
+    }
   }
   if (pointers.size === 1) gesture = { x: e.clientX, y: e.clientY, ox: offsetX, oy: offsetY };
   if (pointers.size === 2) {
@@ -602,6 +1090,7 @@ canvas.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
+    closeContextMenu();
     const rect = canvas.getBoundingClientRect();
     zoom(scale * Math.exp(-e.deltaY * 0.001), e.clientX - rect.left, e.clientY - rect.top);
   },
@@ -614,16 +1103,30 @@ canvas.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowRight") offsetX -= step;
   else if (e.key === "ArrowUp") offsetY += step;
   else if (e.key === "ArrowDown") offsetY -= step;
-  else if (e.key === "+" || e.key === "=") zoom(scale * 1.2);
-  else if (e.key === "-") zoom(scale / 1.2);
-  else if (e.key === "0") fit();
-  else return;
+  else if (e.key === "+" || e.key === "=") {
+    e.preventDefault();
+    zoom(scale * 1.2, canvas.clientWidth / 2, canvas.clientHeight / 2, true);
+    return;
+  } else if (e.key === "-") {
+    e.preventDefault();
+    zoom(scale / 1.2, canvas.clientWidth / 2, canvas.clientHeight / 2, true);
+    return;
+  } else if (e.key === "0") {
+    e.preventDefault();
+    fit(true);
+    return;
+  } else return;
+  cameraTween?.kill();
   e.preventDefault();
   transform();
 });
-$("#zoom-in").addEventListener("click", () => zoom(scale * 1.2));
-$("#zoom-out").addEventListener("click", () => zoom(scale / 1.2));
-$("#zoom-fit").addEventListener("click", fit);
+$("#zoom-in").addEventListener("click", () =>
+  zoom(scale * 1.2, canvas.clientWidth / 2, canvas.clientHeight / 2, true),
+);
+$("#zoom-out").addEventListener("click", () =>
+  zoom(scale / 1.2, canvas.clientWidth / 2, canvas.clientHeight / 2, true),
+);
+$("#zoom-fit").addEventListener("click", () => fit(true));
 indexToggle.addEventListener("click", () => setIndex(index.hasAttribute("hidden")));
 mobileIndex.addEventListener("change", () => {
   setIndex(!mobileIndex.matches);
@@ -636,6 +1139,7 @@ expandButton.addEventListener("click", toggleOverview);
 new ResizeObserver(() => {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  if (width === canvasWidth && height === canvasHeight) return;
   offsetX += (width - canvasWidth) / 2;
   offsetY += (height - canvasHeight) / 2;
   canvasWidth = width;
@@ -646,10 +1150,10 @@ function defaultPosition(parent = current) {
   const count = items.filter((item) => item.parent === parent).length;
   return { x: (count % 4) * 200, y: Math.floor(count / 4) * 220 };
 }
-function createItem(kind: Kind, title: string, extra: Partial<Item> = {}) {
+function makeItem(kind: Kind, title: string, extra: Partial<Item> = {}): Item {
   const parent = typeof extra.parent === "string" ? extra.parent : current;
   const fallback = defaultPosition(parent);
-  const item: Item = {
+  return {
     id: `i${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
     parent,
     kind,
@@ -658,6 +1162,9 @@ function createItem(kind: Kind, title: string, extra: Partial<Item> = {}) {
     y: fallback.y,
     ...extra,
   };
+}
+function createItem(kind: Kind, title: string, extra: Partial<Item> = {}) {
+  const item = makeItem(kind, title, extra);
   items.push(item);
   return item;
 }
@@ -666,20 +1173,59 @@ function add(kind: Kind, title: string, extra: Partial<Item> = {}) {
   save();
   render();
 }
-function ensureFolder(parentId: string, title: string) {
-  const existing = items.find(
+function ensureFolder(parentId: string, title: string, existingList: Item[] = items) {
+  const existing = existingList.find(
     (item) => item.parent === parentId && item.kind === "folder" && item.title === title,
   );
-  if (existing) return existing;
-  return createItem("folder", title, { parent: parentId, description: "" });
+  if (existing) return { folder: existing, created: false };
+  const folder = makeItem("folder", title, { parent: parentId, description: "" });
+  if (existingList === items) items.push(folder);
+  return { folder, created: true };
 }
-async function uploadHostedPhoto(file: File) {
-  const upload = new FormData();
-  upload.set("photo", file);
-  return ownerRequest<Pick<Item, "mediaId" | "width" | "height">>(`${hostedApi}/media`, {
-    method: "POST",
-    body: upload,
+async function uploadMediaFile(file: File): Promise<Partial<Item> & { kind: "photo" | "video" }> {
+  if (isImageFile(file)) {
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new OwnerApiError(413, { error: `${file.name} must be 4 MB or smaller.` });
+    }
+    const upload = new FormData();
+    upload.set("photo", file);
+    const endpoint = hosted ? `${hostedApi}/media` : `${shareApiBase}/media`;
+    const image = await ownerRequest<Pick<Item, "mediaId" | "width" | "height">>(endpoint, {
+      method: "POST",
+      body: upload,
+    });
+    return { kind: "photo", ...image };
+  }
+  if (isVideoFile(file)) {
+    if (file.size > MAX_VIDEO_BYTES) {
+      throw new OwnerApiError(413, { error: `${file.name} must be 50 MB or smaller.` });
+    }
+    const ticketUrl = hosted ? `${hostedApi}/media/video-ticket` : `${shareApiBase}/video-ticket`;
+    const video = await uploadVideoWithTicket(file, ticketUrl);
+    return { kind: "video", ...video };
+  }
+  throw new OwnerApiError(422, {
+    error: `${file.name} must be a JPEG, PNG, WebP image or MP4, WebM, MOV video.`,
   });
+}
+async function commitShareAdditions(newItems: Item[]) {
+  if (!shareApiBase || !shareContributorName) {
+    throw new OwnerApiError(401, { error: "Enter your name before adding to the wall." });
+  }
+  await shareSaveChain;
+  setShareStatus("Publishing to wall…");
+  const result = await ownerRequest<ShareWallResponse>(`${shareApiBase}/items`, {
+    method: "POST",
+    json: {
+      contributorName: shareContributorName,
+      newItems,
+    },
+  });
+  shareRevision = result.revision;
+  items = result.items;
+  shareStale = false;
+  setShareStatus("Added to wall.");
+  render();
 }
 const editor = $<HTMLDialogElement>("#wall-editor");
 function showEditor(
@@ -722,13 +1268,28 @@ function showEditor(
       feedback.textContent = apiMessage(error);
     } finally {
       for (const control of controls) control.disabled = false;
-      if (!editor.open && hosted) canvas.focus({ preventScroll: true });
+      if (!editor.open && editable) canvas.focus({ preventScroll: true });
     }
   });
   editor.showModal();
+  if (shouldAnimate()) {
+    gsap.killTweensOf(editor);
+    gsap.fromTo(
+      editor,
+      { opacity: 0, scale: 0.94, y: 12 },
+      {
+        opacity: 1,
+        scale: 1,
+        y: 0,
+        duration: 0.22,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+      },
+    );
+  }
 }
 function coordinates(item?: Pick<Item, "x" | "y">) {
-  if (!hosted) return "";
+  if (!editable) return "";
   const x = item?.x ?? Math.round((canvas.clientWidth / 2 - offsetX) / scale - 90);
   const y = item?.y ?? Math.round((canvas.clientHeight / 2 - offsetY) / scale - 80);
   return `<div class="wall-coordinates">
@@ -737,18 +1298,28 @@ function coordinates(item?: Pick<Item, "x" | "y">) {
   </div>`;
 }
 function position(data: FormData) {
-  return hosted ? { x: Number(data.get("x")), y: Number(data.get("y")) } : undefined;
+  return editable ? { x: Number(data.get("x")), y: Number(data.get("y")) } : undefined;
 }
-function showFolderEditor(folder?: Item, description = folder?.description ?? "") {
+function showFolderEditor(
+  folder?: Item,
+  description = folder?.description ?? "",
+  coords?: { x: number; y: number },
+) {
   showEditor(
     folder ? "Edit folder" : "New folder",
-    `<label for="folder-title">Folder name</label><input id="folder-title" name="title" value="${escapeHTML(folder?.title ?? "")}" required maxlength="100"><label for="folder-description">Description</label><textarea id="folder-description" name="description" maxlength="500">${escapeHTML(description)}</textarea>${coordinates(folder)}`,
+    `<label for="folder-title">Folder name</label><input id="folder-title" name="title" value="${escapeHTML(folder?.title ?? "")}" required maxlength="100"><label for="folder-description">Description</label><textarea id="folder-description" name="description" maxlength="500">${escapeHTML(description)}</textarea>${coordinates(folder ?? coords)}`,
     folder ? "Save details" : "Create folder",
-    (data) => {
+    async (data) => {
       const title = String(data.get("title")).trim();
       if (!title) return;
       const description = String(data.get("description")).trim();
       if (!folder) {
+        if (isShare) {
+          await commitShareAdditions([
+            makeItem("folder", title, { description, ...position(data) }),
+          ]);
+          return;
+        }
         add("folder", title, { description, ...position(data) });
         return;
       }
@@ -761,15 +1332,16 @@ function showFolderEditor(folder?: Item, description = folder?.description ?? ""
 }
 function editItem(id: string) {
   const item = items.find((i) => i.id === id);
-  if (!item) return;
+  if (!item || !canModifyItem(item)) return;
   if (item.kind === "folder") {
     showFolderEditor(item);
     return;
   }
+  const isMedia = item.kind === "photo" || item.kind === "video";
   const isPhoto = item.kind === "photo";
   showEditor(
-    isPhoto ? "Edit photo" : "Edit note",
-    `<label for="item-title">Title${isPhoto ? " (optional)" : ""}</label><input id="item-title" name="title" ${isPhoto ? "" : "required "}maxlength="100" value="${escapeHTML(item.title)}"><label for="item-text">${isPhoto ? "Caption (optional)" : "Note"}</label><textarea id="item-text" name="text" ${isPhoto ? "" : "required "}maxlength="5000">${escapeHTML(item.text || "")}</textarea>${isPhoto ? `<label for="item-alt">Image description (optional)</label><input id="item-alt" name="alt" maxlength="500" value="${escapeHTML(item.alt || "")}">` : ""}${coordinates(item)}`,
+    item.kind === "video" ? "Edit video" : isPhoto ? "Edit photo" : "Edit note",
+    `<label for="item-title">Title${isMedia ? " (optional)" : ""}</label><input id="item-title" name="title" ${isMedia ? "" : "required "}maxlength="100" value="${escapeHTML(item.title)}"><label for="item-text">${isMedia ? "Caption (optional)" : "Note"}</label><textarea id="item-text" name="text" ${isMedia ? "" : "required "}maxlength="5000">${escapeHTML(item.text || "")}</textarea>${isPhoto ? `<label for="item-alt">Image description (optional)</label><input id="item-alt" name="alt" maxlength="500" value="${escapeHTML(item.alt || "")}">` : ""}${coordinates(item)}`,
     "Save",
     (data) => {
       item.title = String(data.get("title")).trim();
@@ -784,7 +1356,7 @@ function editItem(id: string) {
 }
 function deleteItem(id: string) {
   const item = items.find((i) => i.id === id);
-  if (!item) return;
+  if (!item || !canModifyItem(item)) return;
   const removed = new Set([id]);
   let changed = true;
   while (changed) {
@@ -797,8 +1369,8 @@ function deleteItem(id: string) {
   }
   const count = removed.size - 1;
   showEditor(
-    `Delete ${item.title}?`,
-    `<p>${count ? `This also deletes ${count} nested ${count === 1 ? "item" : "items"}.` : "This removes the item from your draft."}</p>`,
+    `Delete ${item.title || item.kind}?`,
+    `<p>${count ? `This also deletes ${count} nested ${count === 1 ? "item" : "items"}.` : "This removes the item from the wall."}</p>`,
     "Delete",
     () => {
       items = items.filter((i) => !removed.has(i.id));
@@ -808,140 +1380,356 @@ function deleteItem(id: string) {
     },
   );
 }
-if (hosted) {
-  maybe("#add-folder")?.addEventListener("click", () => showFolderEditor());
-  maybe("#add-note")?.addEventListener("click", () =>
-    showEditor(
-      "New note",
-      `<label for="note-title">Title</label><input id="note-title" name="title" required maxlength="100"><label for="note-body">Note</label><textarea id="note-body" name="body" required maxlength="5000"></textarea>${coordinates()}`,
-      "Create note",
-      (data) =>
-        add("note", String(data.get("title")).trim(), {
-          text: String(data.get("body")).trim(),
-          ...position(data),
-        }),
-    ),
-  );
-  maybe("#add-photo")?.addEventListener("click", () =>
-    showEditor(
-      "Add photos",
-      `<label for="photo-title">Title (optional, used when adding one photo)</label><input id="photo-title" name="title" maxlength="100">
-      <label for="photo-caption">Caption (optional)</label><textarea id="photo-caption" name="caption" maxlength="5000"></textarea>
-      <label for="photo-alt">Image description (optional)</label><input id="photo-alt" name="alt" maxlength="500">
-      <label for="photo-file">Images (JPEG, PNG, or WebP, up to 4 MB each)</label><input id="photo-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
-      <p>Select one or many photos. Empty titles use each file name.</p>
-      ${coordinates()}`,
-      "Add photos",
-      async (data, feedback) => {
-        const files = [...data.getAll("file")].filter(
-          (value): value is File => value instanceof File && !!value.size,
-        );
-        if (!files.length)
-          throw new OwnerApiError(422, { error: "Choose at least one JPEG, PNG, or WebP image." });
-        if (files.length > 100)
-          throw new OwnerApiError(422, { error: "Add up to 100 photos at a time." });
-        const sharedTitle = String(data.get("title")).trim();
-        const caption = String(data.get("caption")).trim();
-        const alt = String(data.get("alt")).trim();
-        const origin = position(data) ?? defaultPosition();
-        let added = 0;
-        for (const [index, file] of files.entries()) {
-          if (!isImageFile(file) || file.size > 4_000_000)
-            throw new OwnerApiError(422, {
-              error: `${file.name} must be a JPEG, PNG, or WebP image up to 4 MB.`,
-            });
-          if (feedback) feedback.textContent = `Uploading ${index + 1} of ${files.length}…`;
-          const image = await uploadHostedPhoto(file);
-          createItem(
-            "photo",
-            files.length === 1 ? sharedTitle || fileTitle(file) : fileTitle(file),
-            {
-              ...image,
-              parent: current,
-              x: origin.x + (index % 4) * 200,
-              y: origin.y + Math.floor(index / 4) * 220,
-              text: caption,
-              alt,
-            },
-          );
-          added += 1;
-        }
-        if (!added) throw new OwnerApiError(422, { error: "No photos were added." });
-        save();
-        render();
-      },
-    ),
-  );
-  maybe("#add-folder-upload")?.addEventListener("click", () =>
-    showEditor(
-      "Upload folder",
-      `<label for="folder-upload">Choose a folder</label><input id="folder-upload" name="file" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory multiple required>
-      <p>Creates folders from the selected directory tree and adds JPEG, PNG, or WebP images (up to 4 MB each, 100 files max). Titles come from file names.</p>`,
-      "Upload folder",
-      async (data, feedback) => {
-        const files = [...data.getAll("file")].filter(
-          (value): value is File => value instanceof File && !!value.size && isImageFile(value),
-        );
-        if (!files.length)
-          throw new OwnerApiError(422, {
-            error: "That folder has no JPEG, PNG, or WebP images under 4 MB.",
-          });
-        if (files.length > 100)
-          throw new OwnerApiError(422, {
-            error: "Upload up to 100 images from a folder at a time.",
-          });
-        const rootName = files[0]?.webkitRelativePath.split("/")[0]?.trim() || "Uploaded folder";
-        const rootFolder = ensureFolder(current, rootName.slice(0, 100));
-        const folderIds = new Map<string, string>([[rootName, rootFolder.id]]);
-        const counts = new Map<string, number>();
-        let added = 0;
-        for (const [index, file] of files.entries()) {
-          if (file.size > 4_000_000) continue;
-          if (feedback) feedback.textContent = `Uploading ${index + 1} of ${files.length}…`;
-          const parts = file.webkitRelativePath.split("/").filter(Boolean);
-          const directories = parts.slice(0, -1);
-          let path = "";
-          let parentId = current;
-          for (const segment of directories) {
-            path = path ? `${path}/${segment}` : segment;
-            let folderId = folderIds.get(path);
-            if (!folderId) {
-              const folder = ensureFolder(parentId, segment.slice(0, 100));
-              folderId = folder.id;
-              folderIds.set(path, folderId);
-            }
-            parentId = folderId;
-          }
-          const image = await uploadHostedPhoto(file);
-          const slot = counts.get(parentId) ?? 0;
-          counts.set(parentId, slot + 1);
-          createItem("photo", fileTitle(file), {
-            ...image,
-            parent: parentId,
-            x: (slot % 4) * 200,
-            y: Math.floor(slot / 4) * 220,
-            text: "",
-            alt: "",
-          });
-          added += 1;
-        }
-        if (!added)
-          throw new OwnerApiError(422, {
-            error: "No images under 4 MB could be uploaded from that folder.",
-          });
-        save();
-        render();
-      },
-    ),
+function openNewFolderDialog(coords?: { x: number; y: number }) {
+  if (!canCreateInCurrentFolder()) return;
+  showFolderEditor(undefined, "", coords);
+}
+function openNewNoteDialog(coords?: { x: number; y: number }) {
+  if (!canCreateInCurrentFolder()) return;
+  showEditor(
+    "New note",
+    `<label for="note-title">Title</label><input id="note-title" name="title" required maxlength="100"><label for="note-body">Note</label><textarea id="note-body" name="body" required maxlength="5000"></textarea>${coordinates(coords)}`,
+    "Create note",
+    async (data) => {
+      const title = String(data.get("title")).trim();
+      const text = String(data.get("body")).trim();
+      if (isShare) {
+        await commitShareAdditions([makeItem("note", title, { text, ...position(data) })]);
+        return;
+      }
+      add("note", title, { text, ...position(data) });
+    },
   );
 }
+function openAddMediaDialog(coords?: { x: number; y: number }) {
+  if (!canCreateInCurrentFolder()) return;
+  showEditor(
+    "Add media",
+    `<label for="photo-title">Title (optional, used when adding one item)</label><input id="photo-title" name="title" maxlength="100">
+    <label for="photo-caption">Caption (optional)</label><textarea id="photo-caption" name="caption" maxlength="5000"></textarea>
+    <label for="photo-alt">Image description (optional, photos only)</label><input id="photo-alt" name="alt" maxlength="500">
+    <label for="photo-file">Photos or videos (JPEG, PNG, WebP up to 4 MB; MP4, WebM, MOV up to 50 MB)</label><input id="photo-file" name="file" type="file" accept="${MEDIA_ACCEPT}" multiple required>
+    <p>Select one or many photos or videos. Empty titles use each file name.</p>
+    ${coordinates(coords)}`,
+    "Upload media",
+    async (data, feedback) => {
+      const files = [...data.getAll("file")].filter(
+        (value): value is File => value instanceof File && !!value.size,
+      );
+      if (!files.length)
+        throw new OwnerApiError(422, {
+          error: "Choose at least one photo or video.",
+        });
+      if (files.length > 100)
+        throw new OwnerApiError(422, { error: "Add up to 100 media files at a time." });
+      for (const file of files) {
+        if (!isMediaFile(file)) {
+          throw new OwnerApiError(422, {
+            error: `${file.name} must be a JPEG, PNG, WebP image or MP4, WebM, MOV video.`,
+          });
+        }
+        if (isImageFile(file) && file.size > MAX_IMAGE_BYTES) {
+          throw new OwnerApiError(413, { error: `${file.name} must be 4 MB or smaller.` });
+        }
+        if (isVideoFile(file) && file.size > MAX_VIDEO_BYTES) {
+          throw new OwnerApiError(413, { error: `${file.name} must be 50 MB or smaller.` });
+        }
+      }
+      const sharedTitle = String(data.get("title")).trim();
+      const caption = String(data.get("caption")).trim();
+      const alt = String(data.get("alt")).trim();
+      const origin = position(data) ?? defaultPosition();
+      const created: Item[] = [];
+      for (const [index, file] of files.entries()) {
+        if (feedback) feedback.textContent = `Uploading ${index + 1} of ${files.length}…`;
+        const uploaded = await uploadMediaFile(file);
+        const item = makeItem(
+          uploaded.kind,
+          files.length === 1 ? sharedTitle || fileTitle(file) : fileTitle(file),
+          {
+            ...uploaded,
+            parent: current,
+            x: origin.x + (index % 4) * 200,
+            y: origin.y + Math.floor(index / 4) * 220,
+            text: caption,
+            ...(uploaded.kind === "photo" ? { alt } : {}),
+          },
+        );
+        created.push(item);
+      }
+      if (!created.length) throw new OwnerApiError(422, { error: "No media was added." });
+      if (isShare) {
+        await commitShareAdditions(created);
+        return;
+      }
+      items.push(...created);
+      save();
+      render();
+    },
+  );
+}
+function openUploadFolderDialog() {
+  if (!canCreateInCurrentFolder()) return;
+  showEditor(
+    "Upload folder",
+    `<label for="folder-upload">Choose a folder</label><input id="folder-upload" name="file" type="file" accept="${MEDIA_ACCEPT}" webkitdirectory multiple required>
+    <p>Creates folders from the selected directory tree and adds photos (up to 4 MB) and videos (up to 50 MB), 100 files max. Titles come from file names.</p>`,
+    "Upload folder",
+    async (data, feedback) => {
+      const files = [...data.getAll("file")].filter(
+        (value): value is File => value instanceof File && !!value.size && isMediaFile(value),
+      );
+      if (!files.length)
+        throw new OwnerApiError(422, {
+          error: "That folder has no supported photos or videos.",
+        });
+      if (files.length > 100)
+        throw new OwnerApiError(422, {
+          error: "Upload up to 100 files from a folder at a time.",
+        });
+      const working = isShare ? [...items] : items;
+      const folderIds = new Map<string, string>();
+      const counts = new Map<string, number>();
+      const shareAdditions: Item[] = [];
+      let added = 0;
+      for (const [index, file] of files.entries()) {
+        if (
+          (isImageFile(file) && file.size > MAX_IMAGE_BYTES) ||
+          (isVideoFile(file) && file.size > MAX_VIDEO_BYTES)
+        )
+          continue;
+        if (feedback) feedback.textContent = `Uploading ${index + 1} of ${files.length}…`;
+        const parts = file.webkitRelativePath.split("/").filter(Boolean);
+        const directories = parts.slice(0, -1);
+        let folderPath = "";
+        let parentId = current;
+        for (const segment of directories) {
+          folderPath = folderPath ? `${folderPath}/${segment}` : segment;
+          let folderId = folderIds.get(folderPath);
+          if (!folderId) {
+            const { folder, created } = ensureFolder(parentId, segment.slice(0, 100), working);
+            folderId = folder.id;
+            folderIds.set(folderPath, folderId);
+            if (created) {
+              if (isShare) {
+                working.push(folder);
+                shareAdditions.push(folder);
+              }
+            }
+          }
+          parentId = folderId;
+        }
+        const uploaded = await uploadMediaFile(file);
+        const slot = counts.get(parentId) ?? 0;
+        counts.set(parentId, slot + 1);
+        const item = makeItem(uploaded.kind, fileTitle(file), {
+          ...uploaded,
+          parent: parentId,
+          x: (slot % 4) * 200,
+          y: Math.floor(slot / 4) * 220,
+          text: "",
+          ...(uploaded.kind === "photo" ? { alt: "" } : {}),
+        });
+        if (isShare) {
+          working.push(item);
+          shareAdditions.push(item);
+        } else {
+          items.push(item);
+        }
+        added += 1;
+      }
+      if (!added)
+        throw new OwnerApiError(422, {
+          error: "No supported files within size limits could be uploaded from that folder.",
+        });
+      if (isShare) {
+        for (let i = 0; i < shareAdditions.length; i += 120) {
+          await commitShareAdditions(shareAdditions.slice(i, i + 120));
+        }
+        return;
+      }
+      save();
+      render();
+    },
+  );
+}
+if (editable) {
+  maybe("#add-folder")?.addEventListener("click", () => openNewFolderDialog());
+  maybe("#add-note")?.addEventListener("click", () => openNewNoteDialog());
+  maybe("#add-photo")?.addEventListener("click", () => openAddMediaDialog());
+  maybe("#add-folder-upload")?.addEventListener("click", () => openUploadFolderDialog());
+}
+
+type MenuEntry =
+  | "separator"
+  | {
+      label: string;
+      danger?: boolean;
+      action: () => void;
+    };
+
+function closeContextMenu() {
+  if (!contextMenu || contextMenu.hidden) return;
+  gsap.killTweensOf(contextMenu);
+  contextMenu.hidden = true;
+  contextMenu.replaceChildren();
+}
+
+function openContextMenu(clientX: number, clientY: number, entries: MenuEntry[]) {
+  if (!contextMenu || !entries.length) return;
+  closeContextMenu();
+  for (const entry of entries) {
+    if (entry === "separator") {
+      const sep = document.createElement("div");
+      sep.className = "wall-context-menu-sep";
+      sep.setAttribute("role", "separator");
+      contextMenu.append(sep);
+      continue;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.textContent = entry.label;
+    if (entry.danger) button.dataset.danger = "true";
+    button.addEventListener("click", () => {
+      closeContextMenu();
+      entry.action();
+    });
+    contextMenu.append(button);
+  }
+  contextMenu.hidden = false;
+  const menuWidth = contextMenu.offsetWidth;
+  const menuHeight = contextMenu.offsetHeight;
+  const maxX = Math.max(8, window.innerWidth - menuWidth - 8);
+  const maxY = Math.max(8, window.innerHeight - menuHeight - 8);
+  const left = Math.min(Math.max(8, clientX), maxX);
+  const top = Math.min(Math.max(8, clientY), maxY);
+  contextMenu.style.left = `${left}px`;
+  contextMenu.style.top = `${top}px`;
+  const originX = left < clientX ? "right" : "left";
+  const originY = top < clientY ? "bottom" : "top";
+  if (shouldAnimate()) {
+    gsap.fromTo(
+      contextMenu,
+      { opacity: 0, scale: 0.94, y: -4, transformOrigin: `${originX} ${originY}` },
+      {
+        opacity: 1,
+        scale: 1,
+        y: 0,
+        duration: 0.15,
+        ease: "power2.out",
+        clearProps: "transform,opacity",
+      },
+    );
+  }
+  contextMenu
+    .querySelector<HTMLButtonElement>('button[role="menuitem"]')
+    ?.focus({ preventScroll: true });
+}
+
+canvas.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const at = {
+    x: Math.round((event.clientX - rect.left - offsetX) / scale - 90),
+    y: Math.round((event.clientY - rect.top - offsetY) / scale - 80),
+  };
+  const cardEl = (event.target as HTMLElement).closest<HTMLElement>("[data-id]");
+  const cardItem = cardEl?.dataset.id ? items.find((i) => i.id === cardEl.dataset.id) : undefined;
+  const entries: MenuEntry[] = [];
+
+  if (cardEl && cardItem) {
+    if (cardItem.kind === "folder") {
+      entries.push(
+        { label: "Open folder", action: () => enter(cardItem.id, true) },
+        { label: "Preview folder", action: () => showFolder(cardItem.id, cardEl) },
+      );
+    } else {
+      entries.push({ label: `View ${cardItem.kind}`, action: () => openItem(cardItem.id, cardEl) });
+    }
+    if (canModifyItem(cardItem)) {
+      entries.push(
+        "separator",
+        { label: "Edit", action: () => editItem(cardItem.id) },
+        { label: "Move to folder…", action: () => moveItem(cardItem.id) },
+        { label: "Delete", danger: true, action: () => deleteItem(cardItem.id) },
+      );
+    }
+  } else {
+    if (editable && canCreateInCurrentFolder() && !expanded) {
+      entries.push(
+        { label: "New folder", action: () => openNewFolderDialog(at) },
+        { label: "New note", action: () => openNewNoteDialog(at) },
+        { label: "Add photos / videos", action: () => openAddMediaDialog(at) },
+        { label: "Upload folder", action: () => openUploadFolderDialog() },
+        "separator",
+      );
+    } else if (mode === "public") {
+      entries.push(
+        {
+          label: "Contribute here…",
+          action: () => maybe<HTMLButtonElement>("#wall-contribute")?.click(),
+        },
+        "separator",
+      );
+    }
+    entries.push(
+      { label: "Fit in view", action: () => fit(true) },
+      { label: expanded ? "Collapse all" : "Expand all", action: () => toggleOverview() },
+      {
+        label: index.hasAttribute("hidden") ? "Show index" : "Hide index",
+        action: () => setIndex(index.hasAttribute("hidden")),
+      },
+    );
+  }
+  openContextMenu(event.clientX, event.clientY, entries);
+});
+
+contextMenu?.addEventListener("keydown", (event) => {
+  const buttons = Array.from(
+    contextMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'),
+  );
+  if (!buttons.length) return;
+  const currentIdx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeContextMenu();
+    canvas.focus({ preventScroll: true });
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    buttons[(currentIdx + 1) % buttons.length]?.focus();
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    buttons[(currentIdx - 1 + buttons.length) % buttons.length]?.focus();
+  } else if (event.key === "Home") {
+    event.preventDefault();
+    buttons[0]?.focus();
+  } else if (event.key === "End") {
+    event.preventDefault();
+    buttons[buttons.length - 1]?.focus();
+  }
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (contextMenu && !contextMenu.hidden && !contextMenu.contains(event.target as Node)) {
+    closeContextMenu();
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && contextMenu && !contextMenu.hidden) {
+    closeContextMenu();
+    canvas.focus({ preventScroll: true });
+  }
+});
+window.addEventListener("resize", closeContextMenu);
 const state = $("#wall-state");
 function showState(message: string) {
   state.hidden = !message;
   state.textContent = message;
 }
-function openLinkedFolder() {
-  const id = new URL(location.href).searchParams.get("folder") || "root";
+function openLinkedFolder(defaultFolder = "root") {
+  const param = new URL(location.href).searchParams.get("folder");
+  const id = param || defaultFolder;
   if (id !== "root" && !items.some((item) => item.id === id && item.kind === "folder")) {
     showState("This folder is unavailable. Showing the main wall.");
     enter("root", false, false);
@@ -949,7 +1737,7 @@ function openLinkedFolder() {
   }
   enter(id, false, false);
 }
-window.addEventListener("popstate", openLinkedFolder);
+window.addEventListener("popstate", () => openLinkedFolder(isShare ? shareFolder : "root"));
 async function initialize() {
   setIndex(!mobileIndex.matches);
   if (!WORKER_URL) {
@@ -980,8 +1768,90 @@ async function initialize() {
     return;
   }
   openLinkedFolder();
-  document.fonts.ready.then(fit);
+  document.fonts.ready.then(() => fit(false));
 }
+
+async function initializeShare() {
+  setIndex(!mobileIndex.matches);
+  const nameKey = `wall-share-name:${shareId}`;
+  const contributorLabel = maybe("#share-contributor-label");
+  const changeNameBtn = maybe<HTMLButtonElement>("#share-change-name");
+  const reloadBtn = maybe<HTMLButtonElement>("#share-reload-wall");
+  const nameForm = shareDialog?.querySelector("form");
+  const nameInput = maybe<HTMLInputElement>("#share-name-input");
+  const nameStatus = maybe("#share-name-status");
+  const nameCancel = maybe<HTMLButtonElement>("#share-name-cancel");
+
+  const applyContributorName = (name: string) => {
+    shareContributorName = name;
+    editing = Boolean(name);
+    if (contributorLabel) {
+      contributorLabel.textContent = name ? `Signed in as ${name}` : "Not signed in";
+    }
+    try {
+      if (name) localStorage.setItem(nameKey, name);
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  let storedName = "";
+  try {
+    storedName = (localStorage.getItem(nameKey) ?? "").trim();
+  } catch {
+    // Ignore storage failures.
+  }
+  applyContributorName(storedName);
+
+  const openNameModal = (allowCancel: boolean) => {
+    if (!shareDialog || !nameInput || !nameCancel || !nameStatus) return;
+    nameInput.value = shareContributorName;
+    nameStatus.textContent = "";
+    nameCancel.hidden = !allowCancel;
+    shareDialog.oncancel = (event) => {
+      if (!allowCancel) event.preventDefault();
+    };
+    if (!shareDialog.open) shareDialog.showModal();
+    nameInput.focus();
+  };
+
+  nameCancel?.addEventListener("click", () => shareDialog?.close());
+  changeNameBtn?.addEventListener("click", () => openNameModal(Boolean(shareContributorName)));
+  nameForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!nameInput || !nameStatus || !shareDialog) return;
+    const nextName = nameInput.value.trim();
+    if (!nextName || nextName.length > 100) {
+      nameStatus.textContent = "Enter your name (up to 100 characters).";
+      return;
+    }
+    applyContributorName(nextName);
+    shareDialog.close();
+    render();
+  });
+
+  const loadShareWall = async () => {
+    setShareStatus("Loading shared wall…");
+    try {
+      const data = await ownerRequest<ShareWallResponse>(`${shareApiBase}/wall`);
+      shareRevision = data.revision;
+      items = Array.isArray(data.items) ? data.items : [];
+      shareStale = false;
+      setShareStatus(
+        shareContributorName ? "Ready to upload and edit." : "Enter your name to contribute.",
+      );
+      openLinkedFolder(shareFolder);
+      document.fonts.ready.then(() => fit(false));
+    } catch (error) {
+      setShareStatus(apiMessage(error));
+    }
+  };
+
+  reloadBtn?.addEventListener("click", () => void loadShareWall());
+  await loadShareWall();
+  if (!shareContributorName) openNameModal(false);
+}
+
 function hostedControls(message: string) {
   if (!hosted) return;
   $("#hosted-wall-status").textContent = message;
@@ -1017,7 +1887,7 @@ function readyMessage() {
 
 async function loadHosted() {
   replaceHosted(await ownerRequest<HostedDraft>(`${hostedApi}/draft`));
-  document.fonts.ready.then(fit);
+  document.fonts.ready.then(() => fit(false));
   return readyMessage();
 }
 
@@ -1139,4 +2009,5 @@ if (hosted) {
   });
 }
 if (hosted) void hostedOperation("Loading draft…", loadHosted);
+else if (isShare) void initializeShare();
 else void initialize();

@@ -32,6 +32,7 @@ import { cleanupSupport } from "./support/store";
 import { tools } from "./tools";
 import { handleWall } from "./wall";
 import { handleWallAdmin } from "./wall-admin";
+import { handleVideoUpload } from "./wall-admin/media";
 import { knownSlugs, workList } from "./work";
 
 export { Quota } from "./quota";
@@ -116,8 +117,13 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContext):
   const headers = cors;
 
   const wallRoute = url.pathname === "/wall" || url.pathname.startsWith("/wall/media/");
+  const wallUploadMatch = /^\/wall\/upload\/([a-f0-9]{64})$/.exec(url.pathname);
   if (request.method === "OPTIONS") {
     if (wallRoute && headers) headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+    if (wallUploadMatch && headers) {
+      headers["Access-Control-Allow-Methods"] = "PUT, OPTIONS";
+      headers["Access-Control-Allow-Headers"] = "Content-Type";
+    }
     return new Response(null, {
       status: 204,
       headers:
@@ -129,6 +135,10 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContext):
             }
           : (headers ?? undefined),
     });
+  }
+
+  if (wallUploadMatch?.[1]) {
+    return withHeaders(await handleVideoUpload(request, wallUploadMatch[1], env), headers);
   }
 
   if (url.pathname.startsWith("/api/support/")) {

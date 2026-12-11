@@ -1,0 +1,135 @@
+---
+import "@fontsource-variable/familjen-grotesk";
+import "@fontsource-variable/hubot-sans/wdth.css";
+import "@fontsource-variable/jetbrains-mono";
+import "~/styles/global.css";
+import WallCanvas from "~/components/wall-admin/WallCanvas.astro";
+import { digest, privatePage, worker } from "~/lib/wall-admin/server";
+
+export const prerender = false;
+privatePage(Astro);
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+interface ShareMeta {
+  id: string;
+  label: string;
+  permission: "edit" | "upload";
+  folderId: string;
+  expiresAt: number | null;
+}
+
+const token = Astro.params.token ?? "";
+const tokenValid = /^[A-Za-z0-9_-]{32,64}$/.test(token);
+
+let share: ShareMeta | null = null;
+let errorStatus: number | null = null;
+let errorMessage = "";
+
+if (!tokenValid) {
+  errorStatus = 404;
+  errorMessage = "This share link was not found.";
+} else {
+  try {
+    const upstream = await worker(Astro, "/share/validate", { shareDigest: digest(token) });
+    if (upstream.ok) {
+      share = (await upstream.json()) as ShareMeta;
+    } else if (upstream.status === 404 || upstream.status === 410) {
+      errorStatus = upstream.status;
+      const body = (await upstream.json().catch(() => ({}))) as { error?: string };
+      errorMessage = body.error || "This share link is no longer active.";
+    } else {
+      errorStatus = 503;
+      errorMessage = "The wall service is temporarily unavailable. Please try again.";
+    }
+  } catch {
+    errorStatus = 503;
+    errorMessage = "The wall service is temporarily unavailable. Please try again.";
+  }
+}
+
+if (errorStatus) Astro.response.status = errorStatus;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1b1b1a" />
+    <title>
+      {share?.label ? `${share.label} — Shared Wall` : "Shared Wall — Mai Gia Phu"}
+    </title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="wall-page">
+    {share ? (
+      <div class="wall-share-shell">
+        <header class="wall-share-bar">
+          <div class="wall-share-info">
+            <span class="wall-share-pill">Shared wall</span>
+            {share.label && <strong>{share.label}</strong>}
+            <span class="wall-share-perm">
+              {share.permission === "edit" ? "Edit & upload" : "Upload only"}
+            </span>
+          </div>
+          <div class="wall-share-identity">
+            <span id="share-contributor-label">Not signed in</span>
+            <button type="button" id="share-change-name">
+              Change name
+            </button>
+          </div>
+          <div class="wall-share-feedback">
+            <span id="share-wall-status" role="status">
+              Loading shared wall…
+            </span>
+            <button type="button" id="share-reload-wall" hidden>
+              Reload wall
+            </button>
+            <a class="wall-share-public-link" href="/wall">
+              Public wall ↗
+            </a>
+          </div>
+        </header>
+        <main class="wall-share-main">
+          <WallCanvas share={share} />
+        </main>
+        <dialog
+          id="wall-share-name"
+          class="wall-editor"
+          aria-labelledby="share-name-title"
+          data-share-token={token}
+        >
+          <form>
+            <h2 id="share-name-title">Enter your name to contribute</h2>
+            {share.label && <p class="wall-contribute-hint">Wall invite: {share.label}</p>}
+            <p class="wall-contribute-hint">
+              Your uploads and edits appear on the wall right away without waiting for approval.
+            </p>
+            <label for="share-name-input">Your name</label>
+            <input id="share-name-input" name="name" maxlength="100" autocomplete="name" required />
+            <p id="share-name-status" role="status"></p>
+            <div class="wall-editor-actions">
+              <a class="wall-share-view-only" href="/wall">
+                View wall only
+              </a>
+              <button type="button" id="share-name-cancel" hidden>
+                Cancel
+              </button>
+              <button type="submit">Continue</button>
+            </div>
+          </form>
+        </dialog>
+      </div>
+    ) : (
+      <main class="wall-share-error">
+        <h1>Share link unavailable</h1>
+        <p>{errorMessage}</p>
+        <p>
+          <a href="/wall">Open public Personal Wall</a>
+        </p>
+      </main>
+    )}
+  </body>
+</html>
