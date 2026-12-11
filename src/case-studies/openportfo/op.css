@@ -1,16 +1,9 @@
-/* OpenPortfo: the agent highlight. */
+/* OpenPortfo: the agent screenshot highlight. */
 .op-hl {
   display: grid;
-  gap: 18px;
+  justify-items: center;
   min-width: 0;
 }
 .op-agent {
   max-width: 444px;
-  justify-self: center;
-}
-@media (min-width: 900px) {
-  .op-hl {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    align-items: start;
-  }
 }

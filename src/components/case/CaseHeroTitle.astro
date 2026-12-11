@@ -60,28 +60,29 @@ const w = data.hero_w ?? Math.max(...words.map((x) => x.length)) * 0.7;
     )}
   </div>
 
-  <div class="cs-hero-a__side">
-    <p class="lede">{d.summary}</p>
-    {data.credit && (
-      <p class="cs2-credit" data-credit>
-        {data.credit.lead}{" "}
-        <a class="link" href={data.credit.href} rel="noopener">
-          {data.credit.label}
-        </a>
-        {data.credit.rest}
-      </p>
-    )}
-    {d.links.length > 0 && (
-      <ul class="cs2-links" aria-label="Links">
-        {d.links.map((l) => (
-          <li>
-            <a class="link" href={l.href} rel="noopener">
-              {l.label}
-              <Icon name="out" />
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
+  {(data.credit || d.links.length > 0) && (
+    <div class="cs-hero-a__side">
+      {data.credit && (
+        <p class="cs2-credit" data-credit>
+          {data.credit.lead}{" "}
+          <a class="link" href={data.credit.href} rel="noopener">
+            {data.credit.label}
+          </a>
+          {data.credit.rest}
+        </p>
+      )}
+      {d.links.length > 0 && (
+        <ul class="cs2-links" aria-label="Links">
+          {d.links.map((l) => (
+            <li>
+              <a class="link" href={l.href} rel="noopener">
+                {l.label}
+                <Icon name="out" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )}
 </header>

@@ -13,12 +13,6 @@ interface Props {
 }
 const { entry, prev, next } = Astro.props;
 
-const rules: [event: string, from: string, result: string, ok: boolean][] = [
-  ["payment_received", "awaiting_payment, amount and order id match", "paid", true],
-  ["payment_received", "cancelled", "rejected: unapplied", false],
-  ["payment_received", "any other state", "rejected: illegal", false],
-  ["fulfil", "collect_on_delivery", "paid (provider cod), receipt written", true],
-];
 const buyer: [string, string][] = [
   ["/", "Catalog"],
   ["/product/[slug]", "One product"],
@@ -34,48 +28,6 @@ const desk: [string, string][] = [
 ---
 
 <CaseStudy entry={entry} prev={prev} next={next} data={ecom}>
-  <div slot="highlight" class="mk ec-machine">
-    <ul class="mk-chips" aria-label="The usual path of a paid order">
-      <li class="acc">awaiting_payment</li>
-      <li class="sep" aria-hidden="true">
-        →
-      </li>
-      <li class="acc">paid</li>
-      <li class="sep" aria-hidden="true">
-        →
-      </li>
-      <li>fulfilled</li>
-    </ul>
-    <div class="mk-scroll" data-scroll-x>
-      <table>
-        <caption class="sr-only">How the step function answers an event</caption>
-        <thead>
-          <tr>
-            <th scope="col">Event</th>
-            <th scope="col">From</th>
-            <th scope="col">Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map(([e, f, r, ok]) => (
-            <tr>
-              <th scope="row">
-                <code>{e}</code>
-              </th>
-              <td>{f}</td>
-              <td class:list={["ec-res", { bad: !ok }]}>{r}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    <p>
-      The step function is pure: it takes the order and the event and returns the next state or a
-      rejection. A payment notice from a webhook and a cash-on-delivery fulfilment both go through
-      it, and adding a payment provider doesn't edit it.
-    </p>
-  </div>
-
   <div slot="extra" class="mk ec-routes">
     <div>
       <p class="mk-label">buyer · src/app/(store)</p>

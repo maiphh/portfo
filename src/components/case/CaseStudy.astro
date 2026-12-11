@@ -126,8 +126,7 @@ const devTodos = [...(o.outcome ? [] : [o.outcomeTodo ?? "Outcome: to be added."
       {showVideo && (
         <section class="cs2-sec cs2-video" id="video" aria-labelledby="vid-h" data-reveal>
           <div class="cs2-video-head" data-reveal-child>
-            <h2 id="vid-h">The short cut</h2>
-            <p>30 s · dark mode · no sound · demo values</p>
+            <h2 id="vid-h">Demo</h2>
           </div>
           <figure data-reveal-child>
             <div class="cs2-video-frame">
@@ -145,7 +144,6 @@ const devTodos = [...(o.outcome ? [] : [o.outcomeTodo ?? "Outcome: to be added."
                   preload="none"
                   width="1280"
                   height="720"
-                  aria-describedby={showVideo.description ? "vid-desc" : undefined}
                   data-poster-src={showVideo.poster}
                   data-case-video
                 >
@@ -161,7 +159,6 @@ const devTodos = [...(o.outcome ? [] : [o.outcomeTodo ?? "Outcome: to be added."
                     width="1280"
                     height="720"
                     poster={showVideo.poster}
-                    aria-describedby={showVideo.description ? "vid-desc" : undefined}
                   >
                     <source src={showVideo.src} type="video/mp4" />
                   </video>
@@ -171,30 +168,25 @@ const devTodos = [...(o.outcome ? [] : [o.outcomeTodo ?? "Outcome: to be added."
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M4 2.5v11l9-5.5z" />
                 </svg>
-                Play<span class="sr-only"> the 30-second cut, no sound</span>
+                Play<span class="sr-only"> demo</span>
               </button>
             </div>
-            <figcaption>
-              {showVideo.caption}
-              {showVideo.description && (
-                <span id="vid-desc" class="cs2-vid-desc">
-                  What plays: {showVideo.description}
-                </span>
-              )}
-            </figcaption>
+            {showVideo.caption && <figcaption>{showVideo.caption}</figcaption>}
           </figure>
         </section>
       )}
 
-      <section class="cs2-sec cs2-hl" aria-labelledby="hl-h" data-reveal>
-        <h2 id="hl-h" data-reveal-child>
-          {data.highlight.title}
-        </h2>
-        <figure data-reveal-child>
-          <slot name="highlight" />
-          <figcaption>{data.highlight.caption}</figcaption>
-        </figure>
-      </section>
+      {data.highlight && Astro.slots.has("highlight") && (
+        <section class="cs2-sec cs2-hl" aria-labelledby="hl-h" data-reveal>
+          <h2 id="hl-h" data-reveal-child>
+            {data.highlight.title}
+          </h2>
+          <figure data-reveal-child>
+            <slot name="highlight" />
+            {data.highlight.caption && <figcaption>{data.highlight.caption}</figcaption>}
+          </figure>
+        </section>
+      )}
 
       <section class="cs2-sec cs2-how" id="how-it-works" aria-labelledby="how-h" data-reveal>
         <div class="cs2-how-head" data-reveal-child>

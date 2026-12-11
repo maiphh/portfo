@@ -2,8 +2,7 @@
 /** OpenPortfo on the shared case-study template. Concept: two markets, one book. */
 import type { CollectionEntry } from "astro:content";
 import CaseStudy from "~/components/case/CaseStudy.astro";
-import { AGENT_TOOLS, openportfo } from "./data";
-import "./op.css";
+import { openportfo } from "./data";
 
 interface Props {
   entry: CollectionEntry<"work">;
@@ -11,42 +10,6 @@ interface Props {
   next?: CollectionEntry<"work"> | undefined;
 }
 const { entry, prev, next } = Astro.props;
-
-const img = (name: string) => `/work/openportfo/${name}.webp`;
 ---
 
-<CaseStudy entry={entry} prev={prev} next={next} data={openportfo}>
-  <div slot="highlight" class="op-hl">
-    <img
-      class="shot op-agent"
-      src={img("agent")}
-      width="444"
-      height="708"
-      loading="lazy"
-      decoding="async"
-      alt="The OpenPortfo chat panel: 'What can I help with?', with slash commands /search, /add, /remove, /holdings, /portfolio and /quote."
-    />
-    <div class="mk">
-      <p class="mk-label">the agent's tools · accent = changes data</p>
-      <ul class="mk-chips" aria-label="Agent tools">
-        {AGENT_TOOLS.map((t) => (
-          <li class:list={{ acc: t.changes }}>
-            {t.name}
-            {t.changes && <span class="sr-only"> (changes data)</span>}
-          </li>
-        ))}
-      </ul>
-      <p>
-        The model proposes a tool call; the API runs it against the signed-in user's own holdings,
-        watchlist and quotes. Tools get the resolved user, never a token, so there is no credential
-        to leak into a model request.
-      </p>
-      <p>
-        Before a tool that changes data runs, the turn's request id is marked in a per-user ledger.
-        A retried message gets the first turn's answer back (or is told the outcome is unclear)
-        instead of adding the same holding twice. The prompt forbids claiming a change unless a tool
-        succeeded.
-      </p>
-    </div>
-  </div>
-</CaseStudy>
+<CaseStudy entry={entry} prev={prev} next={next} data={openportfo} />

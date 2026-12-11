@@ -89,9 +89,7 @@ export interface CaseVideo {
   /** A web encode in public/ (H.264, faststart, no audio track). */
   src: string;
   poster: string;
-  caption: string;
-  /** Text description of what plays (the clip has no speech, so no captions track). Omit to show the caption only. */
-  description?: string;
+  caption?: string;
 }
 
 /** An extra section after the deep dives (e.g. the first shop built on a template). Its body is
@@ -125,7 +123,7 @@ export interface CaseStudyData {
    * column without JS. Re-measure if the name changes. Fallback: 0.7 × the longest word's letters. */
   hero_w?: number;
   overview: CaseOverview;
-  highlight: { title: string; caption: string };
+  highlight?: { title: string; caption?: string };
   video?: CaseVideo;
   how: {
     summary: string;

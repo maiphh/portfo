@@ -28,10 +28,10 @@ export const PAGES: CasePage[] = [
     slug: "legal-rag",
     title: /Legal RAG/,
     logo: "Talentnet",
-    node: "hybrid",
-    heading: /Hybrid legal chunker/,
-    groups: ["Ingest", "Question"],
-    dotted: 1,
+    node: "ingest",
+    heading: /Ingestion pipeline/,
+    groups: ["FastAPI backend"],
+    dotted: 2,
     dives: 3,
   },
   {
@@ -39,19 +39,19 @@ export const PAGES: CasePage[] = [
     title: /DVP · payroll data validation/,
     logo: "Talentnet",
     video: true,
-    node: "translate",
-    heading: /engine\.translate/,
-    groups: ["Init / update-rules", "Process"],
-    dotted: 2,
+    node: "compiler",
+    heading: /Rule compiler/,
+    groups: ["FastAPI backend"],
+    dotted: 1,
     dives: 3,
   },
   {
     slug: "openportfo",
     title: /OpenPortfo/,
     logo: null,
-    node: "agent",
-    heading: /Chat agent/,
-    groups: ["Daily clock"],
+    node: "api",
+    heading: /FastAPI & AI agent/,
+    groups: ["Daily jobs"],
     dotted: 1,
     dives: 3,
   },
@@ -59,9 +59,9 @@ export const PAGES: CasePage[] = [
     slug: "ecom",
     title: /Ecom shop template/,
     logo: null,
-    node: "orders",
-    heading: /orders\/machine\.ts/,
-    groups: ["src/shop engine"],
+    node: "engine",
+    heading: /Shop engine/,
+    groups: ["Core engine"],
     dotted: 0,
     dives: 3,
   },
@@ -70,7 +70,7 @@ export const PAGES: CasePage[] = [
     title: /Poet/,
     logo: null,
     node: "worker",
-    heading: /Worker poet-donations/,
+    heading: /Cloudflare Worker/,
     groups: [],
     dotted: 0,
     dives: 2,
@@ -408,8 +408,8 @@ test.describe("DVP promo cut (approved 2026-10-22)", () => {
     } else {
       expect(await v.getAttribute("poster")).toBeNull();
     }
-    await expect(page.locator(".cs2-video figcaption")).toContainText(/not results/);
-    await expect(page.locator(".cs2-video-head")).toContainText(/demo values/i);
+    await expect(page.locator(".cs2-video figcaption")).toHaveCount(0);
+    await expect(page.locator(".cs2-video-head p")).toHaveCount(0);
     const res = await page.request.get("/work/data-validation/motion.mp4");
     expect(res.status()).toBe(200);
     expect((await res.body()).length).toBeGreaterThan(300_000);

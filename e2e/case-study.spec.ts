@@ -127,7 +127,7 @@ test.describe("Document OCR case study", () => {
       await node.click();
       await expect(page.locator("#cs-detail > .flow-d h3")).toHaveText(/Extraction worker/);
       // Group outline and dotted model edge are drawn.
-      await expect(page.locator('[data-flow="cs"] .flow-groupbox')).toHaveText("FastAPI process");
+      await expect(page.locator('[data-flow="cs"] .flow-groupbox')).toHaveText("FastAPI backend");
       await expect(page.locator('[data-flow="cs"] path.dotted')).toHaveCount(1);
     }
     await expect(page.locator("#how-it-works .cs2-tech")).toHaveCount(1);
