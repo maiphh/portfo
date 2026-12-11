@@ -92,6 +92,32 @@ test("owner creates a share link and guest uploads photo, video, and note withou
   await guest.locator("#wall-editor button[type=submit]").click();
   await expect(guest.locator("#share-wall-status")).toContainText("Saved to wall");
 
+  // Guest right-clicks canvas to open context menu, dismisses with Escape, then creates a folder
+  await guest.locator("#wall-canvas").click({ button: "right", position: { x: 40, y: 40 } });
+  const ctxMenu = guest.locator("#wall-context-menu");
+  await expect(ctxMenu).toBeVisible();
+  await guest.keyboard.press("Escape");
+  await expect(ctxMenu).toBeHidden();
+
+  await guest.locator("#wall-canvas").click({ button: "right", position: { x: 40, y: 40 } });
+  await expect(ctxMenu).toBeVisible();
+  await ctxMenu.getByRole("menuitem", { name: "New folder" }).click();
+  await expect(ctxMenu).toBeHidden();
+  await guest.locator("#folder-title").fill("Right click folder");
+  await guest.getByRole("button", { name: "Create folder" }).click();
+  await expect(guest.locator("#wall-editor")).toBeHidden();
+
+  const rcFolder = guest.locator(".wall-item.folder").filter({ hasText: "Right click folder" });
+  await expect(rcFolder).toBeVisible();
+  await rcFolder.click({ button: "right" });
+  await expect(ctxMenu).toBeVisible();
+  await expect(ctxMenu.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+  await expect(ctxMenu.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+  await ctxMenu.getByRole("menuitem", { name: "Open folder" }).click();
+  await expect(guest.locator("#wall-crumbs")).toContainText("Right click folder");
+  await guest.locator("#wall-crumbs").getByRole("button", { name: "All memories" }).click();
+  await expect(guest.locator("#wall-crumbs")).not.toContainText("Right click folder");
+
   // Public visitor immediately sees photo, video, and edited note without owner verification
   await viewer.goto(`${baseURL}/wall`);
   await expect(
@@ -117,6 +143,7 @@ test("owner creates a share link and guest uploads photo, video, and note withou
   const rangeResponse = await viewer.request.get(src, { headers: { Range: "bytes=0-7" } });
   expect(rangeResponse.status()).toBe(206);
   await viewer.locator("#wall-detail .wall-close").click();
+  await expect(viewer.locator("#wall-detail")).toBeHidden();
 
   // Owner revokes the share link -> guest loses access
   await admin.reload();

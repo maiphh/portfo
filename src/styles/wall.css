@@ -158,6 +158,7 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  will-change: transform;
 }
 .wall-zone {
   --zone-padding: 32px;
@@ -224,10 +225,26 @@
   width: 190px;
   user-select: none;
   cursor: pointer;
-  transition: filter 0.2s;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.2s,
+    box-shadow 0.22s;
 }
 .wall-item:hover {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
+}
+.wall-item.photo:hover,
+.wall-item.video:hover,
+.wall-item.note:hover {
+  transform: rotate(var(--rotation)) translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 28px #0007;
+}
+.wall-item.folder:hover {
+  transform: translateY(-3px) scale(1.02);
+}
+.wall-item.is-picked-up {
+  opacity: 0;
+  pointer-events: none;
 }
 .wall-item:focus-visible {
   outline-offset: 6px;
@@ -380,8 +397,22 @@
   padding: 16px;
   box-shadow: 0 24px 90px #000a;
 }
+.wall-dialog[open] {
+  will-change: transform, opacity;
+}
 .wall-dialog::backdrop {
   background: #000c;
+  opacity: 1;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@starting-style {
+  .wall-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+.wall-dialog.is-closing::backdrop {
+  opacity: 0;
+  transition-duration: 0.22s;
 }
 .wall-dialog img,
 .wall-dialog video {
@@ -571,6 +602,17 @@
   .wall-item {
     transition: none;
   }
+  .wall-item.photo:hover,
+  .wall-item.video:hover,
+  .wall-item.note:hover {
+    transform: rotate(var(--rotation));
+  }
+  .wall-item.folder:hover {
+    transform: none;
+  }
+  .wall-dialog::backdrop {
+    transition: none;
+  }
 }
 .wall-state {
   padding: 8px 16px;
@@ -673,4 +715,50 @@
 }
 .wall-share-error a {
   color: var(--lime);
+}
+
+.wall-context-menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 196px;
+  padding: 5px;
+  background: #1d1d1c;
+  border: 1px solid #51514a;
+  border-radius: 6px;
+  box-shadow: 0 18px 48px #000a;
+  display: grid;
+  gap: 2px;
+}
+.wall-context-menu[hidden] {
+  display: none;
+}
+.wall-context-menu button[role="menuitem"] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12px var(--code);
+  text-align: left;
+  cursor: pointer;
+}
+.wall-context-menu button[role="menuitem"]:hover,
+.wall-context-menu button[role="menuitem"]:focus-visible {
+  background: var(--lime-tint);
+  color: var(--lime);
+  outline: none;
+}
+.wall-context-menu button[data-danger="true"]:hover,
+.wall-context-menu button[data-danger="true"]:focus-visible {
+  background: #462724;
+  color: #ffad9d;
+}
+.wall-context-menu-sep {
+  height: 1px;
+  background: var(--rule-2);
+  margin: 4px 2px;
 }
