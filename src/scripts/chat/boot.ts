@@ -125,7 +125,7 @@ function initTuck(root: HTMLElement, launcher: HTMLButtonElement): void {
     () => {
       clearTimeout(idle);
       clearTimeout(again);
-      idle = window.setTimeout(settle, 180);
+      idle = window.setTimeout(settle, 240);
     },
     { passive: true },
   );

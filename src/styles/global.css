@@ -54,7 +54,10 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 body {
-  background: var(--ground);
+  background-color: var(--ground);
+  /* Bake the subtle grain directly into the body background (alpha baked into SVG) so it spans
+     the whole document without a full-height z-index:90 overlay compositing over every layer. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .063 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   color: var(--ink);
   font: 400 var(--t-body)/1.6 var(--text);
   font-variation-settings: "wdth" 100;
@@ -62,18 +65,7 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   font-kerning: normal;
-  /* The grain spans the whole document, not one viewport: a fixed layer left a hard edge in
-     tall captures and on browsers that paint fixed layers once per viewport. */
   position: relative;
-}
-body::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 90;
-  opacity: 0.07;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 ::selection {
   background: var(--lime);

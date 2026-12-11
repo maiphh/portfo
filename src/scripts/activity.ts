@@ -3,6 +3,7 @@
  * section from the portfo Worker. Shows an honest status line when nothing is synced
  * or the API is down / unset.
  */
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { WORKER_URL, apiUrl } from "~/lib/api";
 import type { GithubSummary } from "~/lib/types";
 import { $, esc, fmt } from "./dom";
@@ -57,6 +58,7 @@ export function render(root: HTMLElement, s: GithubSummary): void {
   const status = $("[data-gh-status]", root);
   if (body) body.hidden = false;
   if (status) status.hidden = true;
+  ScrollTrigger.refresh();
 }
 
 export async function initActivity(): Promise<void> {

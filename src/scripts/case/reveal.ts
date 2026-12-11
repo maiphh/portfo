@@ -15,7 +15,7 @@ export function initCaseReveals(root: HTMLElement): () => void {
     gsap.to("[data-scanbar]", {
       scaleX: 1,
       ease: "none",
-      scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: true },
+      scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: 0.15 },
     });
     // Follow each illustration independently through the viewport. Its internal
     // diagram animation still owns the SVG, and the text stays on the reading grid.
@@ -31,14 +31,21 @@ export function initCaseReveals(root: HTMLElement): () => void {
             trigger: figure,
             start: "top 95%",
             end: "center 55%",
-            scrub: true,
+            scrub: 0.4,
           },
         },
       );
     }
-    const observer = new ResizeObserver(() => ScrollTrigger.refresh());
+    let refreshTimer = 0;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 150);
+    });
     observer.observe(root);
-    return () => observer.disconnect();
+    return () => {
+      clearTimeout(refreshTimer);
+      observer.disconnect();
+    };
   });
   const disposeReveals = initSectionReveals({
     sections,

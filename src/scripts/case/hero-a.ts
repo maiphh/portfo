@@ -77,7 +77,7 @@ function intro(hero: HTMLElement, delay: number): () => void {
     scale: 0.96,
     transformOrigin: "0 0",
     ease: "none",
-    scrollTrigger: { trigger: hero, start: "top top", end: "bottom top", scrub: true },
+    scrollTrigger: { trigger: hero, start: "top top", end: "bottom top", scrub: 0.4 },
   });
   // Back into the hero: one faint line-only pass, at most every 20 s, never during the intro.
   let last = performance.now();

@@ -5,7 +5,7 @@
   border-bottom: 1px solid var(--rule);
   background: rgb(20 20 20 / 86%);
   backdrop-filter: saturate(1.2) blur(10px);
-  will-change: top;
+  will-change: transform;
 }
 
 .nav[data-nav-ready] {
@@ -28,7 +28,7 @@
   }
   .nav[data-nav-away] {
     pointer-events: auto;
-    top: 0 !important;
+    transform: none !important;
   }
 }
 

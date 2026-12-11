@@ -81,15 +81,24 @@ export function initNav(): void {
   let frame = 0;
   let current = "";
   let offset = 0;
+  let sectionTops: { id: string; top: number }[] = [];
+  const measure = () => {
+    const sy = window.scrollY;
+    sectionTops = sections.map((section) => ({
+      id: section.id,
+      top: section.getBoundingClientRect().top + sy,
+    }));
+  };
   const update = () => {
     frame = 0;
-    const pastBoundary = first.getBoundingClientRect().top <= offset + 1;
+    const threshold = window.scrollY + offset + 1;
+    const firstTop = sectionTops[0]?.top ?? Infinity;
+    const pastBoundary = firstTop <= threshold;
     if (!pastBoundary && nav.hasAttribute("data-nav-visible")) disclosures.forEach(close);
     nav.toggleAttribute("data-nav-visible", pastBoundary);
 
     const active = pastBoundary
-      ? (sections.findLast((section) => section.getBoundingClientRect().top <= offset + 1)?.id ??
-        "")
+      ? (sectionTops.findLast((section) => section.top <= threshold)?.id ?? "")
       : "";
     if (active === current) return;
     current = active;
@@ -104,6 +113,7 @@ export function initNav(): void {
   const resize = () => {
     offset =
       parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || nav.offsetHeight;
+    measure();
     scheduleUpdate();
   };
 
@@ -118,10 +128,26 @@ export function initNav(): void {
       const target = document.getElementById(window.location.hash.slice(1));
       if (target && sections.some((section) => section.contains(target))) target.scrollIntoView();
     }
+    measure();
     scheduleUpdate();
   });
   window.addEventListener("resize", resize);
-  new ResizeObserver(scheduleUpdate).observe(document.querySelector("[data-hero]") ?? first);
+  if (document.fonts?.ready) {
+    void document.fonts.ready.then(() => {
+      measure();
+      scheduleUpdate();
+    });
+  }
+  let measureTimer = 0;
+  const scheduleMeasure = () => {
+    clearTimeout(measureTimer);
+    measureTimer = window.setTimeout(() => {
+      measure();
+      scheduleUpdate();
+    }, 100);
+  };
+  const main = document.querySelector("main") ?? document.body;
+  new ResizeObserver(scheduleMeasure).observe(main);
 }
 
 /**
@@ -154,15 +180,15 @@ function initNavScroll(nav: HTMLElement): void {
     return window.scrollY > 24;
   };
 
-  // Animate `top` (not transform) so position:sticky on case pages keeps working.
-  const hideTop = () => -(nav.offsetHeight || 69) - 4;
+  // Animate `y` (compositor-only transform) so hide/show never triggers layout or backdrop thrash.
+  const hideY = () => -(nav.offsetHeight || 69) - 4;
 
   const setHidden = (next: boolean) => {
     if (hidden === next) return;
     hidden = next;
     nav.toggleAttribute("data-nav-away", next);
     gsap.to(nav, {
-      top: next ? hideTop() : 0,
+      y: next ? hideY() : 0,
       duration: next ? 0.28 : 0.35,
       ease: next ? "power2.in" : "power3.out",
       overwrite: "auto",
@@ -173,16 +199,12 @@ function initNavScroll(nav: HTMLElement): void {
     if (appeared) return;
     appeared = true;
     if (reduce.matches) {
-      gsap.set(nav, { top: 0 });
+      gsap.set(nav, { y: 0 });
       return;
     }
-    // Animate `top` only — never autoAlpha/visibility, which would override the
+    // Animate `y` only — never autoAlpha/visibility, which would override the
     // home nav's CSS `visibility: hidden` while still above the hero.
-    gsap.fromTo(
-      nav,
-      { top: -28 },
-      { top: 0, duration: 0.55, ease: "power3.out", overwrite: "auto" },
-    );
+    gsap.fromTo(nav, { y: -28 }, { y: 0, duration: 0.55, ease: "power3.out", overwrite: "auto" });
   };
 
   const onScroll = () => {
@@ -207,7 +229,7 @@ function initNavScroll(nav: HTMLElement): void {
 
   // Non-home pages: nav is visible from the first paint — play the appear.
   if (!home) appear();
-  else gsap.set(nav, { top: 0 });
+  else gsap.set(nav, { y: 0 });
 
   window.addEventListener("scroll", onScroll, { passive: true });
   nav.addEventListener("focusin", () => setHidden(false));
@@ -233,7 +255,7 @@ function initNavScroll(nav: HTMLElement): void {
   reduce.addEventListener("change", () => {
     if (reduce.matches) {
       setHidden(false);
-      gsap.set(nav, { top: 0, clearProps: "top" });
+      gsap.set(nav, { y: 0, clearProps: "transform" });
     }
   });
 
@@ -243,7 +265,7 @@ function initNavScroll(nav: HTMLElement): void {
       if (nav.hasAttribute("data-nav-visible") && !appeared) appear();
       if (!nav.hasAttribute("data-nav-visible")) {
         setHidden(false);
-        gsap.set(nav, { top: 0 });
+        gsap.set(nav, { y: 0 });
       }
     });
     mo.observe(nav, { attributes: true, attributeFilter: ["data-nav-visible"] });

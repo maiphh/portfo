@@ -69,31 +69,31 @@ export function initMotion() {
       gsap.to("[data-ascii-stage]", {
         yPercent: c.desktop ? 18 : 8,
         ease: "none",
-        scrollTrigger: { trigger: "[data-hero]", start: "top top", end: "bottom top", scrub: true },
+        scrollTrigger: { trigger: "[data-hero]", start: "top top", end: "bottom top", scrub: 0.4 },
       });
 
       // Open the featured demo into place, then bring each project group up row by row.
+      // Scale only on .sw-demo: its parent .sw-featured already animates y via data-reveal-child.
       const demo = $(".sw-demo");
       if (demo) {
         gsap.from(demo, {
           scale: c.desktop ? 0.88 : 0.94,
-          y: c.desktop ? 48 : 22,
           transformOrigin: "50% 85%",
           ease: "none",
           scrollTrigger: {
             trigger: demo.parentElement,
             start: "top 95%",
             end: "top 40%",
-            scrub: true,
+            scrub: 0.4,
           },
         });
       }
       for (const list of $$(".sw-list")) {
         gsap.from($$(":scope > li", list), {
-          x: c.desktop ? -38 : -14,
+          x: c.desktop ? -18 : -12,
           stagger: 0.18,
-          ease: "power2.out",
-          scrollTrigger: { trigger: list, start: "top 95%", end: "bottom 80%", scrub: true },
+          ease: "none",
+          scrollTrigger: { trigger: list, start: "top 95%", end: "bottom 80%", scrub: 0.4 },
         });
       }
 
@@ -147,14 +147,15 @@ export function initMotion() {
           .from($(".now", tlEl), { scaleY: 0, transformOrigin: "top", duration: 0.8 }, "-=0.4");
       }
 
-      /* ----- GitHub: heatmap fills, numbers count ----- */
+      /* ----- GitHub: heatmap enters as one composited block, numbers count ----- */
       const hm = $("[data-heatmap]");
       if (hm)
-        gsap.from($$("i", hm), {
+        gsap.from(hm, {
           opacity: 0,
-          duration: 0.4,
-          ease: "power1.out",
-          stagger: { amount: 1.2, from: "end" },
+          y: 10,
+          duration: 0.65,
+          ease: "power3.out",
+          clearProps: "transform",
           scrollTrigger: { trigger: hm, start: "top 85%", once: true },
         });
       $$("#activity [data-count]").forEach((el) =>
@@ -210,8 +211,6 @@ export function initMotion() {
     const t = (e.target as HTMLElement | null)?.closest("[data-tl-bar]");
     if (t) gsap.set(t, { opacity: 1 });
   });
-  window.addEventListener("resize", () => {
-    ScrollTrigger.refresh();
-  });
+  // ScrollTrigger already debounces viewport resize refreshes (200ms).
   if (document.fonts?.ready) void document.fonts.ready.then(() => ScrollTrigger.refresh());
 }
