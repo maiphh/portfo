@@ -31,7 +31,13 @@ export function digest(value: string | Buffer) {
 export async function worker(
   context: Context,
   path: string,
-  options: { method?: string; body?: Record<string, unknown> | FormData; client?: boolean } = {},
+  options: {
+    method?: string;
+    body?: Record<string, unknown> | FormData;
+    client?: boolean;
+    shareDigest?: string;
+    range?: string | null;
+  } = {},
 ) {
   const service = getSecret("WALL_ADMIN_SERVICE_KEY");
   const origin = workerOrigin(
@@ -39,6 +45,8 @@ export async function worker(
   );
   if (!service || !origin) throw new GatewayError(503, "The wall service is not configured.");
   const headers = new Headers({ "X-Wall-Service": service });
+  if (options.shareDigest) headers.set("X-Wall-Share", options.shareDigest);
+  if (options.range) headers.set("Range", options.range);
   const token = context.cookies.get(COOKIE)?.value ?? "";
   if (TOKEN.test(token)) headers.set("X-Wall-Session", digest(token));
   if (options.client) {
@@ -87,7 +95,15 @@ export function response(body: unknown, status = 200, headers?: HeadersInit) {
 
 export function forward(upstream: Response) {
   const headers = new Headers({ "Cache-Control": "no-store" });
-  for (const name of ["Content-Type", "Retry-After", "X-Content-Type-Options"]) {
+  for (const name of [
+    "Content-Type",
+    "Content-Length",
+    "Content-Range",
+    "Accept-Ranges",
+    "ETag",
+    "Retry-After",
+    "X-Content-Type-Options",
+  ]) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }

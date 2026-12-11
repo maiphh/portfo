@@ -36,7 +36,7 @@ export default defineConfig({
     sitemap({
       filter: (page) => {
         const pathname = new URL(page).pathname;
-        if (/\/(?:login|admin(?:\/.*)?)\/?$/.test(pathname)) return false;
+        if (/\/(?:login|admin(?:\/.*)?|wall\/share(?:\/.*)?)\/?$/.test(pathname)) return false;
         if (/\/work\/(?:craftland|mirror-now)\/?$/.test(pathname)) return false;
         if (!supportEnabled && /\/buy-me-claude(?:\/return)?\/?$/.test(pathname)) return false;
         return true;

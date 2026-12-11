@@ -1,9 +1,10 @@
 import type { Env } from "./env";
 import { error } from "./http";
+import { serveR2Video } from "./wall-admin/media";
 
 type WallBindings = Pick<Env, "DB" | "WALL_MEDIA">;
 
-const mediaPath = /^\/wall\/media\/([a-f0-9]{64})\/(thumbnail|detail)$/;
+const mediaPath = /^\/wall\/media\/([a-f0-9]{64})\/(thumbnail|detail|poster|video)$/;
 
 export async function handleWall(request: Request, pathname: string, env: WallBindings) {
   if (request.method !== "GET") {
@@ -37,6 +38,16 @@ export async function handleWall(request: Request, pathname: string, env: WallBi
       .bind(mediaId)
       .first();
     if (!published) return error(404, "not_found", "Image not found.");
+
+    if (variant === "video") {
+      const video = await serveR2Video(
+        env.WALL_MEDIA,
+        `wall/${mediaId}/video`,
+        request,
+        "public, max-age=60, must-revalidate",
+      );
+      return video ?? error(404, "not_found", "Video not found.");
+    }
 
     const object = await env.WALL_MEDIA.get(`wall/${mediaId}/${variant}.webp`);
     if (!object) return error(404, "not_found", "Image not found.");

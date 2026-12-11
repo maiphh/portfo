@@ -4,10 +4,14 @@ import { changePassword, signIn, signOut } from "./password";
 import { digest, forward, GatewayError, gatewayFailure, worker } from "./server";
 
 const photoLimit = 4_000_000;
+const videoLimit = 50_000_000;
 const multipartLimit = 4_100_000;
 const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}";
-const imagePath = /^media\/([a-f0-9]{64})\/(thumbnail|detail)$/;
+const imagePath = /^media\/([a-f0-9]{64})\/(thumbnail|detail|poster|video)$/;
 const reviewPath = new RegExp(`^submissions/(${uuid})/decision$`);
+const shareRevokePath = new RegExp(`^shares/(${uuid})/revoke$`);
+const shareTokenPattern = /^[A-Za-z0-9_-]{32,64}$/;
+const videoTypes = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
 async function boundedRequest(request: Request, limit: number) {
   if (Number(request.headers.get("Content-Length")) > limit)
@@ -92,6 +96,61 @@ async function normalizeImage(buffer: Buffer, target: FormData) {
       "Choose a readable, single-frame JPEG, PNG, or WebP under 40 megapixels.",
     );
   }
+}
+
+async function normalizePoster(buffer: Buffer): Promise<Blob | null> {
+  try {
+    const image = sharp(buffer, { limitInputPixels: 40_000_000, failOn: "warning" });
+    const { width, height } = await image.metadata();
+    if (!width || !height || width * height > 40_000_000) return null;
+    const { data } = await image
+      .autoOrient()
+      .resize(600, 600, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer({ resolveWithObject: true });
+    return new Blob([new Uint8Array(data)], { type: "image/webp" });
+  } catch {
+    return null;
+  }
+}
+
+async function buildVideoTicketForm(request: Request): Promise<FormData> {
+  const type = request.headers.get("Content-Type") ?? "";
+  let contentType: unknown;
+  let size: number;
+  let posterFile: File | null = null;
+  if (type.startsWith("multipart/form-data;")) {
+    const input = await readForm(request);
+    contentType = input.get("contentType");
+    size = Number(input.get("size"));
+    const poster = input.get("poster");
+    if (poster instanceof File && poster.size > 0 && poster.size <= 2_000_000) {
+      posterFile = poster;
+    }
+  } else {
+    const input = await readJson(request);
+    contentType = input.contentType;
+    size = Number(input.size);
+  }
+  if (
+    typeof contentType !== "string" ||
+    !videoTypes.has(contentType) ||
+    !Number.isInteger(size) ||
+    size < 1 ||
+    size > videoLimit
+  ) {
+    throw new GatewayError(422, "Choose an MP4, WebM, or MOV video up to 50 MB.");
+  }
+  const form = new FormData();
+  form.set("contentType", contentType);
+  form.set("size", String(size));
+  if (posterFile) {
+    const normalizedPoster = await normalizePoster(Buffer.from(await posterFile.arrayBuffer()));
+    if (normalizedPoster) {
+      form.set("poster", normalizedPoster, "poster.webp");
+    }
+  }
+  return form;
 }
 
 function checkOrigin(context: APIContext) {
@@ -218,15 +277,93 @@ export async function adminApi(context: APIContext) {
         await normalizeImage(Buffer.from(await photo.arrayBuffer()), body);
         return forward(await worker(context, "/media", { method: "POST", body }));
       }
+      case "POST wall/media/video-ticket": {
+        const authorized = await worker(context, "/session");
+        if (!authorized.ok) return forward(authorized);
+        const body = await buildVideoTicketForm(request);
+        return forward(await worker(context, "/media/video-ticket", { method: "POST", body }));
+      }
+      case "GET wall/shares":
+        return forward(await worker(context, "/shares"));
+      case "POST wall/shares":
+        return forward(
+          await worker(context, "/shares", { method: "POST", body: await readJson(request) }),
+        );
     }
 
     const route = path.startsWith("wall/") ? path.slice(5) : "";
     if (request.method === "GET" && imagePath.test(route))
-      return forward(await worker(context, `/${route}`));
+      return forward(await worker(context, `/${route}`, { range: request.headers.get("Range") }));
     if (request.method === "POST" && reviewPath.test(route))
       return forward(
         await worker(context, `/${route}`, { method: "POST", body: await readJson(request) }),
       );
+    if (request.method === "POST" && shareRevokePath.test(route))
+      return forward(await worker(context, `/${route}`, { method: "POST" }));
+    throw new GatewayError(404, "Route not found.");
+  } catch (error) {
+    return gatewayFailure(error);
+  }
+}
+
+export async function shareApi(context: APIContext) {
+  try {
+    checkOrigin(context);
+    const token = context.params.token ?? "";
+    if (!shareTokenPattern.test(token)) throw new GatewayError(404, "Share link not found.");
+    const shareDigest = digest(token);
+    const { request } = context;
+    const path = (context.params.route ?? "").replace(/\/$/, "");
+
+    switch (`${request.method} ${path}`) {
+      case "GET wall":
+        return forward(await worker(context, "/share/wall", { shareDigest }));
+      case "POST media": {
+        const rate = await worker(context, "/limit/share-upload", { method: "POST", client: true });
+        if (!rate.ok) return forward(rate);
+        const valid = await worker(context, "/share/validate", { shareDigest });
+        if (!valid.ok) return forward(valid);
+        const photo = file(await readForm(request));
+        if (!photo) throw new GatewayError(422, "Choose a photo.");
+        const body = new FormData();
+        await normalizeImage(Buffer.from(await photo.arrayBuffer()), body);
+        return forward(
+          await worker(context, "/share/media", { method: "POST", body, shareDigest }),
+        );
+      }
+      case "POST video-ticket": {
+        const rate = await worker(context, "/limit/share-upload", { method: "POST", client: true });
+        if (!rate.ok) return forward(rate);
+        const valid = await worker(context, "/share/validate", { shareDigest });
+        if (!valid.ok) return forward(valid);
+        const body = await buildVideoTicketForm(request);
+        return forward(
+          await worker(context, "/share/video-ticket", { method: "POST", body, shareDigest }),
+        );
+      }
+      case "POST items": {
+        const rate = await worker(context, "/limit/share-edit", { method: "POST", client: true });
+        if (!rate.ok) return forward(rate);
+        return forward(
+          await worker(context, "/share/items", {
+            method: "POST",
+            body: await readJson(request, 512_000),
+            shareDigest,
+          }),
+        );
+      }
+      case "PUT wall": {
+        const rate = await worker(context, "/limit/share-edit", { method: "POST", client: true });
+        if (!rate.ok) return forward(rate);
+        return forward(
+          await worker(context, "/share/wall", {
+            method: "PUT",
+            body: await readJson(request, 1_510_000),
+            shareDigest,
+          }),
+        );
+      }
+    }
     throw new GatewayError(404, "Route not found.");
   } catch (error) {
     return gatewayFailure(error);

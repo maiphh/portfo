@@ -164,6 +164,93 @@
 .owner-review-actions select {
   max-width: min(100%, 330px);
 }
+.owner-shares {
+  max-width: 780px;
+  display: grid;
+  gap: 14px;
+}
+.owner-shares h2,
+.owner-shares h3 {
+  margin: 8px 0 0;
+}
+.owner-share-intro {
+  margin: 0;
+  color: var(--muted);
+}
+.owner-share-actions {
+  margin-top: 10px;
+}
+.owner-share-created {
+  padding: 14px;
+  border: 1px solid var(--lime);
+  border-radius: 6px;
+  background: var(--lime-tint);
+  display: grid;
+  gap: 8px;
+}
+.owner-share-created[hidden] {
+  display: none;
+}
+.owner-share-created-title {
+  margin: 0;
+  color: var(--lime);
+  font-weight: 600;
+}
+.owner-share-copy-row {
+  display: flex;
+  gap: 8px;
+}
+.owner-share-copy-row input {
+  flex: 1;
+  min-width: 0;
+}
+#share-list {
+  display: grid;
+  gap: 12px;
+}
+.owner-share-card {
+  padding: 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  display: grid;
+  gap: 8px;
+}
+.owner-share-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.owner-share-card-header h4 {
+  margin: 0;
+}
+.owner-share-badge {
+  font: 600 11px var(--code);
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--rule-2);
+}
+.owner-share-badge--active {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: var(--lime-tint);
+}
+.owner-share-badge--revoked,
+.owner-share-badge--expired {
+  color: #ffad9d;
+  border-color: #6f433c;
+}
+.owner-share-meta,
+.owner-share-contributors {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.owner-share-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
 @media (max-width: 720px) {
   .owner-page:not(.owner-page--login) {
     display: block;

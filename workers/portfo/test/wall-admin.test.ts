@@ -4,6 +4,7 @@ import migration from "../migrations/0002_personal_wall.sql?raw";
 import adminMigration from "../migrations/0003_wall_admin.sql?raw";
 import folderHintMigration from "../migrations/0004_wall_submission_folder.sql?raw";
 import visitorNameMigration from "../migrations/0005_wall_visitor_name.sql?raw";
+import shareVideoMigration from "../migrations/0007_wall_share_and_video.sql?raw";
 import { handle } from "../src/index";
 import { env } from "./env";
 
@@ -44,12 +45,26 @@ beforeAll(async () => {
   await env.DB.prepare(trigger.trim()).run();
   await env.DB.prepare(folderHintMigration.trim()).run();
   await env.DB.prepare(visitorNameMigration.trim()).run();
+  const [shareTables, shareTrigger] = shareVideoMigration.split(/(?=DROP TRIGGER)/);
+  if (!shareTables || !shareTrigger) throw new Error("Missing share/video schema");
+  await env.DB.batch(
+    shareTables
+      .split(";")
+      .filter((sql) => sql.trim())
+      .map((sql) => env.DB.prepare(sql.trim())),
+  );
+  const [dropTrigger, createTrigger] = shareTrigger.split(/(?=CREATE TRIGGER)/);
+  if (dropTrigger?.trim()) await env.DB.prepare(dropTrigger.trim()).run();
+  if (createTrigger?.trim()) await env.DB.prepare(createTrigger.trim()).run();
 });
 
 beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare("UPDATE wall_active SET revision_id = NULL"),
     ...[
+      "wall_video_tickets",
+      "wall_share_contributors",
+      "wall_share_links",
       "wall_submissions",
       "wall_uploads",
       "wall_publish_receipts",

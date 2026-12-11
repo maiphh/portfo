@@ -17,6 +17,8 @@ export async function limit(db: D1Database, request: Request, action: string, se
     login: { perClient: 8, global: 60, seconds: 300 },
     "change-password": { perClient: 6, global: 30, seconds: 300 },
     submission: { perClient: 10, global: 60, seconds: 600 },
+    "share-upload": { perClient: 120, global: 400, seconds: 600 },
+    "share-edit": { perClient: 120, global: 400, seconds: 600 },
   };
   if (!(action in policies) || !Object.hasOwn(policies, action))
     throw new RequestError(404, "Unknown action.");
