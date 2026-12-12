@@ -12,7 +12,7 @@ export function initNav(): void {
     item.querySelectorAll("details[open]").forEach((child) => child.removeAttribute("open"));
   };
 
-  initNavScroll(nav);
+  const navScroll = initNavScroll(nav);
 
   desktopItems.forEach((item) => {
     item.addEventListener("pointerenter", (event) => {
@@ -82,6 +82,8 @@ export function initNav(): void {
   let current = "";
   let offset = 0;
   let sectionTops: { id: string; top: number }[] = [];
+  let wasPastBoundary = false;
+  let initialized = false;
   const measure = () => {
     const sy = window.scrollY;
     sectionTops = sections.map((section) => ({
@@ -94,8 +96,12 @@ export function initNav(): void {
     const threshold = window.scrollY + offset + 1;
     const firstTop = sectionTops[0]?.top ?? Infinity;
     const pastBoundary = firstTop <= threshold;
-    if (!pastBoundary && nav.hasAttribute("data-nav-visible")) disclosures.forEach(close);
-    nav.toggleAttribute("data-nav-visible", pastBoundary);
+    if (pastBoundary !== wasPastBoundary) {
+      wasPastBoundary = pastBoundary;
+      if (!pastBoundary) disclosures.forEach(close);
+      navScroll.onBoundaryChange(pastBoundary, !initialized);
+    }
+    initialized = true;
 
     const active = pastBoundary
       ? (sectionTops.findLast((section) => section.top <= threshold)?.id ?? "")
@@ -155,7 +161,9 @@ export function initNav(): void {
  * and when focus is inside the nav. Initial appear on load (or when the home nav
  * first crosses the hero boundary).
  */
-function initNavScroll(nav: HTMLElement): void {
+function initNavScroll(nav: HTMLElement): {
+  onBoundaryChange: (visible: boolean, initial?: boolean) => void;
+} {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const home = nav.hasAttribute("data-home-nav");
   let hidden = false;
@@ -207,13 +215,63 @@ function initNavScroll(nav: HTMLElement): void {
     gsap.fromTo(nav, { y: -28 }, { y: 0, duration: 0.55, ease: "power3.out", overwrite: "auto" });
   };
 
+  const onBoundaryChange = (visible: boolean, initial = false) => {
+    if (!home) return;
+    if (visible) {
+      nav.removeAttribute("data-nav-leaving");
+      nav.setAttribute("data-nav-visible", "");
+      appeared = true;
+      lastY = window.scrollY;
+      if (reduce.matches || initial) {
+        hidden = false;
+        nav.removeAttribute("data-nav-away");
+        gsap.set(nav, { y: 0 });
+      } else {
+        // Keep the bar tucked off-screen when scrolling down past the hero;
+        // it slides in only when scrolling back up (or on edge hover / focus).
+        hidden = true;
+        armed = true;
+        nav.setAttribute("data-nav-away", "");
+        gsap.killTweensOf(nav);
+        gsap.set(nav, { y: hideY() });
+      }
+      return;
+    }
+
+    const wasVisible = nav.hasAttribute("data-nav-visible");
+    nav.removeAttribute("data-nav-visible");
+    const wasHidden = hidden;
+    hidden = false;
+    nav.removeAttribute("data-nav-away");
+    if (!wasVisible || reduce.matches || wasHidden) {
+      nav.removeAttribute("data-nav-leaving");
+      gsap.killTweensOf(nav);
+      gsap.set(nav, { y: 0 });
+      return;
+    }
+    nav.setAttribute("data-nav-leaving", "");
+    gsap.to(nav, {
+      y: hideY(),
+      duration: 0.28,
+      ease: "power2.in",
+      overwrite: "auto",
+      onComplete: () => {
+        nav.removeAttribute("data-nav-leaving");
+        gsap.set(nav, { y: 0 });
+      },
+    });
+  };
+
   const onScroll = () => {
     if (ticking) return;
     ticking = requestAnimationFrame(() => {
       ticking = 0;
       const y = window.scrollY;
-      if (home && nav.hasAttribute("data-nav-visible") && !appeared) appear();
       if (!home && !appeared) appear();
+      if (home && !nav.hasAttribute("data-nav-visible")) {
+        lastY = y;
+        return;
+      }
 
       if (!canHide()) {
         setHidden(false);
@@ -255,19 +313,10 @@ function initNavScroll(nav: HTMLElement): void {
   reduce.addEventListener("change", () => {
     if (reduce.matches) {
       setHidden(false);
+      nav.removeAttribute("data-nav-leaving");
       gsap.set(nav, { y: 0, clearProps: "transform" });
     }
   });
 
-  // When the home nav flips to visible, run the appear once.
-  if (home) {
-    const mo = new MutationObserver(() => {
-      if (nav.hasAttribute("data-nav-visible") && !appeared) appear();
-      if (!nav.hasAttribute("data-nav-visible")) {
-        setHidden(false);
-        gsap.set(nav, { y: 0 });
-      }
-    });
-    mo.observe(nav, { attributes: true, attributeFilter: ["data-nav-visible"] });
-  }
+  return { onBoundaryChange };
 }

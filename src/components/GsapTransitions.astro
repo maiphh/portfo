@@ -58,13 +58,14 @@ const coveredCommand = workSlug
   #t-curtain,
   #t-readout {
     position: fixed;
-    inset: 0;
     pointer-events: none;
   }
   #t-curtain {
+    inset: -1px;
     z-index: 100;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
+    overflow: hidden;
   }
   /* the display:grid above would otherwise defeat the hidden attribute */
   #t-curtain[hidden],
@@ -89,10 +90,15 @@ const coveredCommand = workSlug
     background: var(--sheet-2);
   }
   #t-curtain .col {
+    position: relative;
+    width: calc(100% + 2px);
+    height: 100%;
     background: var(--sheet-2);
-    border-right: 1px solid var(--rule);
     transform: scaleY(0);
     will-change: transform;
+  }
+  #t-curtain .col:not(:first-child) {
+    box-shadow: inset 1px 0 0 var(--rule);
   }
   /* Server-rendered covered state on curtain routes (class) and the flagged arrival
      state on any page (head script sets .t-covered when sessionStorage has t-go). */
@@ -107,6 +113,7 @@ const coveredCommand = workSlug
     visibility: hidden;
   }
   #t-readout {
+    inset: 0;
     z-index: 110;
     display: grid;
     place-items: center;

@@ -14,11 +14,12 @@
   top: 0;
 }
 
-.nav[data-nav-ready]:not([data-nav-visible]) {
+.nav[data-nav-ready]:not([data-nav-visible]):not([data-nav-leaving]) {
   visibility: hidden;
 }
 
-.nav[data-nav-away] {
+.nav[data-nav-away],
+.nav[data-nav-leaving] {
   pointer-events: none;
 }
 

@@ -1,0 +1,382 @@
+/* Terminal directory-tree footer (adapted from Sui reference to charcoal + lime tokens). */
+
+.site-footer {
+  position: relative;
+  background: #0b0c0b;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  padding-top: clamp(32px, 5vw, 56px);
+  overflow: clip;
+}
+
+.foot-inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- top brand mark ---------- */
+.foot-top {
+  margin-bottom: clamp(28px, 4vw, 44px);
+}
+
+.foot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--ink);
+  font: 500 0.875rem/1 var(--code);
+  letter-spacing: 0.02em;
+}
+
+.foot-brand:hover {
+  color: var(--lime);
+}
+
+.foot-mark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+/* ---------- directory-tree nav ---------- */
+.foot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.foot-col {
+  display: grid;
+  gap: 0;
+  align-content: start;
+}
+
+@media (min-width: 768px) {
+  .foot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px clamp(20px, 3vw, 40px);
+  }
+
+  .foot-col {
+    gap: 32px;
+  }
+}
+
+@media (min-width: 960px) {
+  .foot-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.foot-group {
+  min-width: 0;
+}
+
+.foot-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  list-style: none;
+  font: 500 0.8125rem/1.2 var(--code);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.foot-heading::-webkit-details-marker {
+  display: none;
+}
+
+.foot-heading-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.foot-slash {
+  color: var(--muted);
+}
+
+.foot-toggle {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+
+.foot-toggle::before,
+.foot-toggle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: var(--ink-2);
+  transform: translate(-50%, -50%);
+  transition:
+    transform 0.18s var(--ease-out),
+    opacity 0.18s;
+}
+
+.foot-toggle::before {
+  width: 10px;
+  height: 1.5px;
+}
+
+.foot-toggle::after {
+  width: 1.5px;
+  height: 10px;
+}
+
+.foot-group[open] .foot-toggle::after {
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.foot-list {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.foot-list li {
+  min-width: 0;
+}
+
+.foot-list a,
+.foot-list .foot-chat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 0 5px 22px;
+  border: 0;
+  background: none;
+  font: 400 0.875rem/1.35 var(--code);
+  letter-spacing: 0;
+  color: var(--muted);
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color 0.16s var(--ease-out);
+}
+
+/* L-elbow connector matching terminal directory trees */
+.foot-list a::before,
+.foot-list .foot-chat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 13px;
+  height: 8px;
+  transform: translateY(-78%);
+  border-left: 1px solid var(--rule-2);
+  border-bottom: 1px solid var(--rule-2);
+  transition: border-color 0.16s var(--ease-out);
+}
+
+.foot-list a:hover,
+.foot-list a:focus-visible,
+.foot-list .foot-chat:hover,
+.foot-list .foot-chat:focus-visible {
+  color: var(--lime);
+  text-decoration: none;
+}
+
+.foot-list a:hover::before,
+.foot-list a:focus-visible::before,
+.foot-list .foot-chat:hover::before,
+.foot-list .foot-chat:focus-visible::before {
+  border-color: var(--lime);
+}
+
+@media (min-width: 768px) {
+  .foot-heading {
+    min-height: 0;
+    margin-bottom: 14px;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  .foot-toggle {
+    display: none;
+  }
+
+  .foot-list {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .foot-group {
+    border-top: 1px dotted var(--rule-2);
+    padding: 8px 0;
+  }
+
+  .foot-grid > .foot-group:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .foot-list {
+    padding-bottom: 10px;
+  }
+
+  .foot-list a,
+  .foot-list .foot-chat {
+    min-height: 44px;
+    padding: 8px 0 8px 22px;
+  }
+}
+
+/* ---------- bottom utility + copyright ---------- */
+.foot-meta {
+  margin-top: clamp(32px, 5vw, 56px);
+  display: grid;
+  gap: 16px;
+}
+
+.foot-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.foot-social {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 3px;
+  background: #9b9b93;
+  color: #0b0c0b;
+  text-decoration: none;
+  transition:
+    background-color 0.18s var(--ease-out),
+    color 0.18s var(--ease-out),
+    transform 0.18s var(--ease-out);
+}
+
+@media (max-width: 767.98px) {
+  .foot-social {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.foot-social svg {
+  width: 19px;
+  height: 19px;
+}
+
+.foot-social:hover,
+.foot-social:focus-visible {
+  background: var(--lime);
+  color: var(--lime-ink);
+  transform: translateY(-1px);
+}
+
+.foot-copy {
+  margin: 0;
+  font: 400 0.8125rem/1.55 var(--code);
+  color: var(--faint);
+  max-width: none;
+}
+
+.foot-credit {
+  margin: 0;
+  font: 400 0.8125rem/1.55 var(--code);
+  color: var(--faint);
+  max-width: none;
+}
+
+.foot-credit a {
+  color: var(--muted);
+  text-underline-offset: 0.2em;
+  display: inline-block;
+  padding-block: 10px;
+}
+
+.foot-credit a:hover {
+  color: var(--ink);
+}
+
+/* ---------- full-bleed stepped terminal glow (also clears fixed chat launcher) ---------- */
+.foot-glow {
+  position: relative;
+  width: 100%;
+  height: clamp(130px, 16vw, 220px);
+  min-height: calc(var(--chat-launcher, 56px) + var(--chat-bottom, 24px) + 24px);
+  margin-top: clamp(20px, 3vw, 36px);
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+  .foot-glow {
+    height: clamp(104px, 24vw, 140px);
+  }
+}
+
+.foot-bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  width: 100%;
+  height: 100%;
+}
+
+.foot-bar {
+  position: relative;
+  height: var(--h, 60%);
+  background: linear-gradient(
+    to top,
+    rgba(227, 251, 148, 0.68) 0%,
+    rgba(212, 245, 107, 0.42) 32%,
+    rgba(118, 152, 34, 0.16) 68%,
+    transparent 100%
+  );
+  border-left: 1px dotted rgba(241, 241, 236, 0.26);
+  mask-image: linear-gradient(to top, #000 42%, rgba(0, 0, 0, 0.5) 75%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 42%, rgba(0, 0, 0, 0.5) 75%, transparent 100%);
+}
+
+.foot-bar:first-child {
+  border-left: 0;
+}
+
+/* Subtle dither/noise grain matching the reference gradient texture */
+.foot-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.42;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.05 0 0 0 0 0.06 0 0 0 0 0.04 0 0 0 .45 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (max-width: 639.98px) {
+  .foot-bars {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .foot-bar:first-child,
+  .foot-bar:last-child {
+    display: none;
+  }
+
+  .foot-bar:nth-child(2) {
+    border-left: 0;
+  }
+}

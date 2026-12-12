@@ -80,16 +80,14 @@
   margin: 0;
   max-width: none;
   /* Smaller than full-bleed: about half the old fill scale, capped. */
-  font: 780 min(6.5rem, 100cqw / var(--w) * 0.52) / 0.9 var(--display);
+  font-family: var(--display);
+  font-weight: 780;
+  font-size: min(6.5rem, calc(100cqw / var(--w) * 0.52));
+  line-height: 0.9;
   font-variation-settings: "wdth" 112;
   letter-spacing: -0.04em;
   text-wrap: nowrap;
   color: var(--ink);
-}
-@media (min-width: 900px) {
-  .cs-hero-a__name {
-    font-size: min(6.5rem, 100cqw / var(--w) * 0.52);
-  }
 }
 .cs-hero-a__name > span {
   grid-area: 1 / 1;
@@ -214,16 +212,21 @@ html:not(.js) .cs-hero-a__sweep {
 .cs2-sec > h2,
 .cs2-video-head h2,
 .cs2-how-head h2 {
+  font-family: var(--display);
   font-size: var(--sec-title);
   font-weight: 720;
   font-variation-settings: "wdth" 104;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  color: var(--ink);
   max-width: 28ch;
   margin-bottom: var(--s5);
 }
 .cs2-sec h3 {
-  font: 680 var(--sec-sub) / 1.25 var(--display);
+  font-family: var(--display);
+  font-weight: 680;
+  font-size: var(--sec-sub);
+  line-height: 1.25;
   font-variation-settings: "wdth" 104;
   letter-spacing: -0.015em;
   color: var(--ink);
@@ -314,7 +317,10 @@ html:not(.js) .cs-hero-a__sweep {
 }
 .cs2-metrics__n {
   flex: none;
-  font: 720 clamp(1.85rem, 1.2rem + 1.6vw, 2.6rem) / 1 var(--display);
+  font-family: var(--display);
+  font-weight: 720;
+  font-size: clamp(1.85rem, 1.2rem + 1.6vw, 2.6rem);
+  line-height: 1;
   font-variation-settings: "wdth" 108;
   letter-spacing: -0.035em;
   color: var(--ink);
@@ -346,7 +352,9 @@ html:not(.js) .cs-hero-a__sweep {
   margin-top: var(--s7);
 }
 .cs2-devlist h2 {
-  font: 650 1.1rem var(--text);
+  font-family: var(--text);
+  font-weight: 650;
+  font-size: 1.1rem;
   margin-bottom: var(--s3);
 }
 .cs2-devlist ul {

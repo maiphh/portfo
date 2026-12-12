@@ -3,6 +3,7 @@ import SupportFooterStub from "~/components/support/SupportFooterStub.astro";
 import type { Credit } from "~/lib/credit";
 import { USE_MOCKS } from "~/lib/flags";
 import { site } from "~/lib/site";
+import "~/styles/footer.css";
 
 interface Props {
   base?: "" | "/";
@@ -19,42 +20,269 @@ const cr =
     : credit?.link
       ? [`${credit.text} · `, ""]
       : null;
+
+const homeHref = base ? "/" : "#top";
+const anchor = (id: string) => `${base}#${id}`;
+const barHeights = ["38%", "62%", "80%", "100%", "78%", "58%", "40%"];
 ---
 
-<footer>
-  <div class="wrap">
-    <p class="foot-name" aria-hidden="true" data-footname>
-      {site.name}
-    </p>
-    {!supportPage && import.meta.env.PUBLIC_SUPPORT_ENABLED === "true" && <SupportFooterStub />}
-    <div class="foot-row">
-      <span>
-        {site.role} · {site.city}
-        {USE_MOCKS && base === "" && " · Figures marked † are sample data"}
-      </span>
-      <nav aria-label="Footer">
-        <a href={`mailto:${site.email}`}>{site.email}</a>
-        <a href={site.github}>GitHub</a>
-        <button type="button" class="foot-chat" data-chat-open>
-          Ask my assistant
-        </button>
-        <a href={base ? "/" : "#top"}>Back to top</a>
-      </nav>
+<footer class="site-footer" data-footer>
+  <div class="wrap foot-inner">
+    <div class="foot-top">
+      <a class="foot-brand" href={homeHref} aria-label={`${site.name} home`}>
+        <svg class="foot-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="4" fill="#181917" stroke="#30302d"></rect>
+          <path d="M9 13V9h4M23 19v4h-4" stroke="#d4f56b" stroke-width="2.5" fill="none"></path>
+        </svg>
+        <span>~/{site.githubHandle}</span>
+      </a>
     </div>
-    {credit && (
-      <p class="foot-credit">
-        {cr ? (
-          <>
-            {cr[0]}
-            <a href={credit.link?.href} rel="noopener">
-              {credit.link?.label}
-            </a>
-            {cr[1]}
-          </>
-        ) : (
-          credit.text
-        )}
+
+    <nav class="foot-nav" aria-label="Footer">
+      <div class="foot-grid">
+        <details class="foot-group" data-foot-group open>
+          <summary class="foot-heading">
+            <span class="foot-heading-label">
+              INDEX
+              <span class="foot-slash" aria-hidden="true">
+                /
+              </span>
+            </span>
+            <span class="foot-toggle" aria-hidden="true"></span>
+          </summary>
+          <ul class="foot-list">
+            <li>
+              <a href={homeHref}>Overview</a>
+            </li>
+            <li>
+              <a href={anchor("timeline")}>Experience</a>
+            </li>
+            <li>
+              <a href={anchor("work")}>Selected work</a>
+            </li>
+            <li>
+              <a href={anchor("activity")}>GitHub activity</a>
+            </li>
+            <li>
+              <a href={anchor("contact")}>Contact</a>
+            </li>
+          </ul>
+        </details>
+
+        <details class="foot-group" data-foot-group open>
+          <summary class="foot-heading">
+            <span class="foot-heading-label">
+              WORK
+              <span class="foot-slash" aria-hidden="true">
+                /
+              </span>
+            </span>
+            <span class="foot-toggle" aria-hidden="true"></span>
+          </summary>
+          <ul class="foot-list">
+            <li>
+              <a href="/work/document-ocr">Document OCR</a>
+            </li>
+            <li>
+              <a href="/work/legal-rag">Legal RAG</a>
+            </li>
+            <li>
+              <a href="/work/data-validation">Data validation</a>
+            </li>
+            <li>
+              <a href={anchor("work-craftland")}>Free Fire Craftland</a>
+            </li>
+            <li>
+              <a href="/work/openportfo">OpenPortfo</a>
+            </li>
+            <li>
+              <a href="/work/ecom">Ecom template</a>
+            </li>
+            <li>
+              <a href="/work/poet">Poet</a>
+            </li>
+          </ul>
+        </details>
+
+        <div class="foot-col">
+          <details class="foot-group" data-foot-group open>
+            <summary class="foot-heading">
+              <span class="foot-heading-label">
+                EXPLORE
+                <span class="foot-slash" aria-hidden="true">
+                  /
+                </span>
+              </span>
+              <span class="foot-toggle" aria-hidden="true"></span>
+            </summary>
+            <ul class="foot-list">
+              <li>
+                <a href="/wall">Memory wall</a>
+              </li>
+              <li>
+                <a href="/buy-me-claude">Buy me a Claude</a>
+              </li>
+              <li>
+                <a href={site.cv} download={site.cvFile}>
+                  Download CV
+                </a>
+              </li>
+            </ul>
+          </details>
+
+          <details class="foot-group" data-foot-group open>
+            <summary class="foot-heading">
+              <span class="foot-heading-label">
+                ASSISTANT
+                <span class="foot-slash" aria-hidden="true">
+                  /
+                </span>
+              </span>
+              <span class="foot-toggle" aria-hidden="true"></span>
+            </summary>
+            <ul class="foot-list">
+              <li>
+                <button type="button" class="foot-chat" data-chat-open>
+                  Ask my assistant
+                </button>
+              </li>
+            </ul>
+          </details>
+        </div>
+
+        <details class="foot-group" data-foot-group open>
+          <summary class="foot-heading">
+            <span class="foot-heading-label">
+              CONNECT
+              <span class="foot-slash" aria-hidden="true">
+                /
+              </span>
+            </span>
+            <span class="foot-toggle" aria-hidden="true"></span>
+          </summary>
+          <ul class="foot-list">
+            <li>
+              <a href={`mailto:${site.email}`}>{site.email}</a>
+            </li>
+            <li>
+              <a href={site.github} rel="noopener">
+                GitHub
+              </a>
+            </li>
+            <li>
+              <a href={homeHref}>Back to top</a>
+            </li>
+          </ul>
+        </details>
+      </div>
+    </nav>
+
+    {!supportPage && import.meta.env.PUBLIC_SUPPORT_ENABLED === "true" && <SupportFooterStub />}
+
+    <div class="foot-meta">
+      <div class="foot-socials">
+        <a class="foot-social" href={site.github} rel="noopener" aria-label="GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2.25a9.75 9.75 0 0 0-3.08 19c.49.09.67-.21.67-.47v-1.66c-2.72.59-3.3-1.31-3.3-1.31-.44-1.13-1.08-1.43-1.08-1.43-.89-.61.07-.6.07-.6.98.07 1.5 1.01 1.5 1.01.87 1.5 2.29 1.07 2.85.82.09-.63.34-1.07.62-1.31-2.17-.25-4.46-1.09-4.46-4.84 0-1.07.38-1.94 1.01-2.63-.1-.25-.44-1.25.1-2.6 0 0 .82-.26 2.68 1a9.33 9.33 0 0 1 4.88 0c1.86-1.26 2.68-1 2.68-1 .54 1.35.2 2.35.1 2.6.63.69 1.01 1.56 1.01 2.63 0 3.76-2.29 4.59-4.47 4.83.35.3.66.9.66 1.82v2.7c0 .26.18.57.68.47A9.75 9.75 0 0 0 12 2.25Z"></path>
+          </svg>
+        </a>
+        <a class="foot-social" href={`mailto:${site.email}`} aria-label={`Email ${site.email}`}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3.5" y="5.5" width="17" height="13" rx="1.5"></rect>
+            <path d="m4 7 8 6 8-6"></path>
+          </svg>
+        </a>
+        <a class="foot-social" href={site.cv} download={site.cvFile} aria-label="Download CV">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"></path>
+          </svg>
+        </a>
+        <a class="foot-social" href={homeHref} aria-label="Back to top">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 19V5M6 11l6-6 6 6"></path>
+          </svg>
+        </a>
+      </div>
+
+      <p class="foot-copy">
+        ©2026 {site.name} · {site.role} · {site.city}
+        {USE_MOCKS && base === "" && " · Figures marked † are sample data"}
       </p>
-    )}
+
+      {credit && (
+        <p class="foot-credit">
+          {cr ? (
+            <>
+              {cr[0]}
+              <a href={credit.link?.href} rel="noopener">
+                {credit.link?.label}
+              </a>
+              {cr[1]}
+            </>
+          ) : (
+            credit.text
+          )}
+        </p>
+      )}
+    </div>
+  </div>
+
+  <div class="foot-glow" aria-hidden="true">
+    <div class="foot-bars">
+      {barHeights.map((h) => (
+        <span class="foot-bar" style={`--h: ${h}`}></span>
+      ))}
+    </div>
   </div>
 </footer>
+
+<script>
+  const desktopMql = matchMedia("(min-width: 768px)");
+  const groups = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-foot-group]"));
+
+  function syncGroups(isDesktop: boolean) {
+    for (const group of groups) {
+      const summary = group.querySelector("summary");
+      if (isDesktop) {
+        group.open = true;
+        summary?.setAttribute("tabindex", "-1");
+      } else {
+        group.open = false;
+        summary?.removeAttribute("tabindex");
+      }
+    }
+  }
+
+  syncGroups(desktopMql.matches);
+  desktopMql.addEventListener("change", (e) => syncGroups(e.matches));
+
+  for (const group of groups) {
+    group.querySelector("summary")?.addEventListener("click", (e) => {
+      if (desktopMql.matches) e.preventDefault();
+    });
+  }
+</script>

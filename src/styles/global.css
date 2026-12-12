@@ -67,6 +67,21 @@ body {
   font-kerning: normal;
   position: relative;
 }
+body.site-body {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+body.site-body > main#main {
+  flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+body.site-body > footer {
+  margin-top: auto;
+  width: 100%;
+}
 ::selection {
   background: var(--lime);
   color: var(--lime-ink);
@@ -1115,21 +1130,30 @@ sup.fn {
 }
 
 /* ---------- contact band ---------- */
+#contact.sec {
+  min-height: calc(100svh - var(--nav-h));
+  display: flex;
+  align-items: center;
+  padding-block: clamp(16px, 3svh, 52px);
+}
+#contact > .wrap {
+  width: 100%;
+}
 .band {
   position: relative;
   background: var(--lime);
   color: var(--lime-ink);
   border-radius: 10px;
-  padding: clamp(28px, 5vw, 72px);
+  padding: clamp(18px, min(4vw, 3.8svh), 56px) clamp(18px, 4.2vw, 64px);
   display: grid;
-  gap: var(--s7);
+  gap: clamp(16px, min(4vw, 3.2svh), 48px);
   overflow: hidden;
   transform-origin: center top;
 }
 @media (min-width: 1024px) {
   .band {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.15fr);
+    align-items: center;
   }
 }
 .band :focus-visible {
@@ -1141,8 +1165,8 @@ sup.fn {
 .words {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 12px;
-  font: 820 clamp(2.4rem, 1.3rem + 3.6vw, 4.8rem)/1 var(--display);
+  gap: clamp(6px, 1svh, 10px) clamp(8px, 1vw, 12px);
+  font: 820 clamp(1.75rem, min(1rem + 3.2vw, 5.4svh), 4.4rem) / 1 var(--display);
   font-variation-settings: "wdth" 114;
   letter-spacing: -0.04em;
 }
@@ -1153,16 +1177,23 @@ sup.fn {
   border-radius: 4px;
 }
 .band .intro p {
-  font-size: var(--t-lead);
-  margin-top: var(--s5);
+  font-size: clamp(0.95rem, min(0.86rem + 0.5vw, 2.2svh), 1.35rem);
+  margin-top: clamp(10px, 2.2svh, 24px);
   max-width: 30ch;
   line-height: 1.45;
 }
 .direct {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: var(--s6);
+  gap: clamp(8px, 1.2svh, 12px);
+  margin-top: clamp(12px, 2.6svh, 32px);
+}
+.direct .btn {
+  min-height: clamp(44px, 5.6svh, 52px);
+  padding-inline: clamp(14px, 1.8vw, 22px);
+  font-size: clamp(0.88rem, min(0.82rem + 0.35vw, 1.9svh), 1rem);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .btn-dark-line {
   border-color: rgba(20, 20, 20, 0.45);
@@ -1175,37 +1206,37 @@ sup.fn {
   background: var(--ground);
   color: var(--ink);
   border-radius: 6px;
-  padding: clamp(22px, 3vw, 36px);
+  padding: clamp(16px, min(2.6vw, 2.8svh), 32px);
   display: grid;
-  gap: 20px;
+  gap: clamp(10px, 1.7svh, 18px);
 }
 .form h3 {
-  font: 750 1.35rem var(--display);
+  font: 750 clamp(1.1rem, min(1rem + 0.4vw, 2.4svh), 1.35rem) var(--display);
   font-variation-settings: "wdth" 108;
   letter-spacing: -0.015em;
 }
 .two {
   display: grid;
-  gap: 20px;
+  gap: clamp(10px, 1.7svh, 18px);
 }
-@media (min-width: 640px) {
+@media (min-width: 520px) {
   .two {
     grid-template-columns: 1fr 1fr;
   }
 }
 .fld {
   display: grid;
-  gap: 8px;
+  gap: clamp(4px, 0.75svh, 8px);
   border: 0;
   min-width: 0;
 }
 .fld label,
 .fld legend {
   font-weight: 600;
-  font-size: 0.98rem;
+  font-size: clamp(0.85rem, 1.6svh, 0.96rem);
 }
 .fld legend {
-  margin-bottom: 8px;
+  margin-bottom: clamp(4px, 0.75svh, 8px);
 }
 .fld .opt {
   color: var(--muted);
@@ -1217,13 +1248,13 @@ sup.fn {
   color: var(--ink);
   border: 1px solid var(--rule-2);
   border-radius: var(--r);
-  font: 400 1.02rem var(--text);
-  padding: 12px 14px;
-  min-height: 50px;
+  font: 400 clamp(0.92rem, 1.8svh, 1rem) var(--text);
+  padding: clamp(8px, 1.15svh, 12px) clamp(10px, 1.4vw, 14px);
+  min-height: clamp(44px, 5.2svh, 48px);
   width: 100%;
 }
 .fld textarea {
-  min-height: 130px;
+  min-height: clamp(72px, 11.5svh, 124px);
   resize: vertical;
 }
 .fld input:focus,
@@ -1236,7 +1267,7 @@ sup.fn {
   border-color: var(--error);
 }
 .err {
-  font-size: 0.92rem;
+  font-size: 0.875rem;
   color: var(--error);
   font-weight: 500;
 }
@@ -1246,17 +1277,18 @@ sup.fn {
 .roles-pick {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: clamp(6px, 0.9svh, 8px);
 }
 .roles-pick label {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 clamp(10px, 1.4vw, 15px);
   border-radius: 999px;
   border: 1px solid var(--rule-2);
   font-weight: 500;
+  font-size: clamp(0.85rem, 1.6svh, 0.95rem);
   cursor: pointer;
 }
 .roles-pick input {
@@ -1276,83 +1308,62 @@ sup.fn {
 .send-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 18px;
+  gap: clamp(8px, 1.2svh, 12px) clamp(12px, 1.8vw, 18px);
   align-items: center;
+}
+.send-row .btn {
+  min-height: clamp(44px, 5.5svh, 52px);
 }
 .send-row small {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: clamp(0.8rem, 1.45svh, 0.9rem);
   max-width: 36ch;
 }
 .q-status {
-  font-size: 0.95rem;
+  font-size: clamp(0.82rem, 1.5svh, 0.94rem);
   color: var(--ink-2);
+}
+@media (max-width: 1023px) {
+  .band {
+    padding: clamp(18px, 3vw, 28px) clamp(16px, 3.5vw, 28px);
+    gap: clamp(16px, 2.2svh, 24px);
+  }
 }
 @media (max-width: 600px) {
   .band {
-    padding: 24px 16px 16px;
+    padding: 18px 14px 14px;
     border-radius: 8px;
   }
   .form {
-    padding: 20px 16px;
+    padding: 16px 14px;
+  }
+  .words {
+    font-size: clamp(1.55rem, 7.6vw, 2.3rem);
+    gap: 6px 8px;
+  }
+  .direct .btn {
+    padding-inline: 14px;
+    font-size: 0.875rem;
+  }
+}
+@media (max-height: 700px) and (min-width: 1024px) {
+  #contact.sec {
+    padding-block: 12px;
+  }
+  .band {
+    padding: 16px clamp(18px, 3.2vw, 40px);
+    gap: clamp(14px, 2.4vw, 28px);
+  }
+  .form {
+    padding: 16px 20px;
+    gap: 10px;
+  }
+  .fld textarea {
+    min-height: 68px;
   }
 }
 
-/* ---------- footer ---------- */
-footer {
-  padding: var(--s9) 0 var(--s6);
-  overflow: hidden;
-}
-.foot-name {
-  font: 830 clamp(3rem, 0.5rem + 11.2vw, 11.5rem)/0.82 var(--display);
-  font-variation-settings: "wdth" 125;
-  letter-spacing: -0.055em;
-  white-space: nowrap;
-  color: var(--ink);
-}
-.foot-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: var(--s6);
-  padding-top: var(--s5);
-  border-top: 1px solid var(--rule);
-  color: var(--muted);
-  font-size: 0.95rem;
-}
-.foot-row nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-}
-.foot-row a {
-  text-decoration: none;
-  min-height: 44px;
-  min-width: 44px;
-  display: inline-flex;
-  align-items: center;
-}
-.foot-row a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-.foot-credit {
-  margin: var(--s3) 0 0;
-  color: var(--faint);
-  font-size: 0.85rem;
-}
-.foot-credit a {
-  color: var(--muted);
-  text-underline-offset: 0.2em;
-  display: inline-block;
-  padding-block: 12px;
-}
-.foot-credit a:hover {
-  color: var(--ink);
-}
+/* Footer styles live in src/styles/footer.css (imported by Footer.astro). */
 
 /* ---------- dev panel (?dev, mocks on) ---------- */
 .dev {
@@ -1647,7 +1658,10 @@ footer {
   color: var(--muted);
 }
 .cs-next a b {
-  font: 720 var(--t-h3)/1.1 var(--display);
+  font-family: var(--display);
+  font-weight: 720;
+  font-size: var(--t-h3);
+  line-height: 1.1;
   font-variation-settings: "wdth" 110;
   letter-spacing: -0.02em;
 }

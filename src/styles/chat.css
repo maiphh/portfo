@@ -12,10 +12,7 @@
   }
 }
 
-/* Room at the end of every page, so the launcher never sits on the footer's text. */
-body {
-  padding-bottom: calc(var(--chat-launcher) + var(--chat-bottom) + 16px);
-}
+/* Room at the end of every page is provided by .foot-glow inside <footer> so the footer stays flush at the bottom. */
 
 .chat-launcher,
 .chat-launcher-slot {
@@ -522,33 +519,24 @@ html.chat-kb-open .chat-foot {
   }
 }
 
-/* Other ways in: the mobile menu and the footer. */
-.menu-chat,
-.foot-chat {
+/* Other ways in: the mobile menu (and footer button styled in footer.css). */
+.menu-chat {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  cursor: pointer;
-}
-.menu-chat {
   width: 100%;
   padding: 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-weight: 500;
   font-size: 0.98rem;
   border-radius: var(--r);
   color: var(--lime);
+  cursor: pointer;
 }
-.foot-chat {
-  min-width: 44px;
-  color: inherit;
-}
-.menu-chat:hover,
-.foot-chat:hover {
+.menu-chat:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 0.22em;

@@ -189,19 +189,6 @@ export function initMotion() {
         });
       }
 
-      /* ----- Footer name ----- */
-      const footName = $("[data-footname]");
-      if (footName) {
-        const fn = SplitText.create(footName, { type: "chars", mask: "chars" });
-        gsap.from(fn.chars, {
-          yPercent: 100,
-          stagger: 0.03,
-          duration: 1,
-          scrollTrigger: { trigger: footName, start: "top 95%", once: true },
-        });
-        cleanups.push(() => fn.revert());
-      }
-
       return () => cleanups.forEach((f) => f());
     },
   );
