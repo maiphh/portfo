@@ -27,20 +27,15 @@ test.describe("Document OCR case study", () => {
     await expect(head.locator(".org-logo img")).toHaveAttribute("alt", "Talentnet");
     await expect(head.locator(".org-badge")).toHaveCount(0);
     await expect(head.locator(".cs-hero-a__mi")).toHaveCount(0);
-    // Result figures from projects/ocr/README.md "## Result", shown as three metric cards.
-    const metrics = page.locator("#overview .cs2-metrics li");
-    await expect(metrics).toHaveCount(3);
-    await expect(metrics.nth(0)).toContainText("7");
-    await expect(metrics.nth(0)).toContainText("Templates in use");
-    await expect(metrics.nth(1)).toContainText("8,000");
-    await expect(metrics.nth(1)).toContainText("Pages processed");
-    await expect(metrics.nth(2)).toContainText("99.6%");
-    await expect(metrics.nth(2)).toContainText("Accuracy");
-    await expect(page.locator("#overview .cs2-metrics-note")).toContainText(
-      "Two months after go-live",
-    );
-    await expect(page.locator("#overview .cs2-metrics-note")).toContainText("800 ms");
-    await expect(page.locator("#overview .cs2-metrics-note")).toContainText("300 hours saved");
+    // Result figures from projects/ocr/README.md "## Result", shown as a paragraph.
+    await expect(page.locator("#overview .cs2-metrics")).toHaveCount(0);
+    const outcome = page.locator("#overview .cs2-outcome");
+    await expect(outcome).toContainText("Two months after go-live:");
+    await expect(outcome).toContainText("7 templates in use.");
+    await expect(outcome).toContainText("8,000 pages processed.");
+    await expect(outcome).toContainText("800 ms per page.");
+    await expect(outcome).toContainText("Accuracy 99.6%.");
+    await expect(outcome).toContainText("About 300 hours saved.");
     const text = await page.locator("main").innerText();
     for (const old of ["98%", ">90%", "90% of"])
       expect(text, `"${old}" on the page`).not.toContain(old);

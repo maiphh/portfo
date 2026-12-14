@@ -19,6 +19,7 @@ export const ecom: CaseStudyData = {
       "A small shop's code tends to tangle the money with the pages: a discount becomes a branch in checkout, a new payment provider edits the order logic, and the next client's store starts as a copy of the last one.",
     solution:
       "Put the shop in one TypeScript engine (catalog, cart, pricing, stock, payments and the order state machine) and make every storefront a thin host that calls it. A test fails the suite if the engine imports Next.js or React. A new discount, payment provider or storefront is added beside the engine, not inside checkout.",
+    outcome: "Currently in development.",
   },
   how: {
     summary:
@@ -196,49 +197,5 @@ export const ecom: CaseStudyData = {
       "The look is the CSS variables at the top of `globals.css`, the shared pieces in `src/storefront` and the pages under `(store)`. A change to a colour, a product card or a desk page doesn't add a branch to `placeOrder`.",
       "The next client shop is meant to be a sibling of Mirror Now, not a rewrite of the engine. Today the engine's sources are copied into the Mirror Now repo rather than consumed as a package.",
     ],
-  },
-  limits: {
-    notShown: [
-      "No code links: the Ecom and Mirror Now repos are private.",
-      "No public shop URL and no sales figures.",
-      "Payment keys stay in `.env`.",
-    ],
-    deprecated: [
-      "The engine is copied into the Mirror Now repo, not consumed as a published package.",
-    ],
-    reserved: [
-      "A coupon is described as another producer for `priceCart`; this page doesn't claim one ships today.",
-      "The next client shop is a plan: a sibling of Mirror Now on the same engine.",
-    ],
-    docsLag: [
-      "Ecom's latest commit drops the small Next.js example host the pack still describes.",
-      "Mirror Now's `package.json` name is still `ecom`.",
-    ],
-    stack: [
-      {
-        title: "Template (engine)",
-        rows: [
-          ["Shop", "TypeScript, no React inside `src/shop`"],
-          ["Example host", "Next.js `16.3.6`, React 19"],
-          [
-            "Database",
-            "Postgres via Drizzle (`drizzle-orm` `0.45`) and `@neondatabase/serverless`",
-          ],
-          ["Auth", "Neon Auth (`@neondatabase/auth`); `ADMIN_EMAILS` grants admin"],
-          ["Payments", "PayOS (`@payos/node` `2.0.5`), webhook `/api/hooks/payos`"],
-          ["Images", "Cloudinary"],
-          ["Tests", "Vitest 5"],
-        ],
-      },
-      {
-        title: "Mirror Now",
-        rows: [
-          ["App", "Next.js `16.3.6`, React 19, TypeScript, Tailwind 4"],
-          ["Engine", "The template's `src/shop`, copied in"],
-          ["Services", "Neon Postgres, Neon Auth, PayOS, Cloudinary"],
-        ],
-      },
-    ],
-    stackSource: "From projects/ecom/README.md and projects/ecom/mirror-now/README.md.",
   },
 };

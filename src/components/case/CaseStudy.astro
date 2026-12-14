@@ -2,7 +2,7 @@
 /**
  * The shared case-study page (portfo-design case-studies/moodboards/case-study-skeleton.md):
  * Hero A (CaseHeroTitle) → overview → the short cut (flagged video) → the highlight →
- * how it works (FlowDiagram) → highlights → limits → next. Each project passes its data
+ * how it works (FlowDiagram) → highlights → lessons learned → next. Each project passes its data
  * (lib/case.ts) and fills slots:
  *   highlight      the one component that proves the claim
  *   extra          the body of the optional extra section (data.extra), after the deep dives
@@ -37,7 +37,7 @@ interface Props {
 const { entry, prev, next, data } = Astro.props;
 const d = entry.data;
 const acc = d.accent ?? { line: "#d4f56b", tint: "#262b17" };
-const { overview: o, how, dives, limits, extra } = data;
+const { overview: o, how, dives, lessons, extra } = data;
 
 const dive = dives.map((x) => {
   const sc = scene(entry.id, x.id);
@@ -291,29 +291,18 @@ const devTodos = [...(o.outcome ? [] : [o.outcomeTodo ?? "Outcome: to be added."
         </section>
       )}
 
-      <section class="cs2-sec cs2-limits" id="limits" aria-labelledby="lim-h" data-reveal>
-        <div class="cs2-limits-col" data-reveal-child>
-          <h2 id="lim-h">The Limitation</h2>
-          <div class="cs2-limits-grid">
-            <div>
-              <h3>Not shown</h3>
-              <ul>
-                {limits.notShown.map((t) => (
-                  <li set:html={richText(t)} />
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h3>Not the main path, or not built yet</h3>
-              <ul>
-                {[...limits.deprecated, ...limits.reserved].map((t) => (
-                  <li set:html={richText(t)} />
-                ))}
-              </ul>
-            </div>
+      {lessons && lessons.length > 0 && (
+        <section class="cs2-sec cs2-lessons" id="lessons" aria-labelledby="les-h" data-reveal>
+          <div class="cs2-lessons-col" data-reveal-child>
+            <h2 id="les-h">Lessons Learned</h2>
+            <ul>
+              {lessons.map((t) => (
+                <li set:html={richText(t)} />
+              ))}
+            </ul>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <nav class="cs-next cs2-next" aria-label="More work" data-reveal>
         {prev && (

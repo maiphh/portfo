@@ -25,6 +25,8 @@ export const openportfo: CaseStudyData = {
       "Crypto and Vietnamese stocks usually live in different apps, with different price sources and currencies. Live price sockets are overkill for someone checking a book a few times a day, and calling a market API once per table row is slow and gets rate-limited.",
     solution:
       "One book for both markets, priced on demand: quotes are pulled when someone opens or refreshes it and once a day by a scheduled job, cached for minutes, and batched per refresh. An AI agent works the same book through tools that only see the signed-in user's data.",
+    outcome:
+      "A live application running fully in the cloud on AWS services, integrating third-party APIs for market data, news, and AI.",
   },
   how: {
     summary:
@@ -216,47 +218,10 @@ export const openportfo: CaseStudyData = {
       caption: "Performance, price changes and news, in one email.",
     },
   ],
-  limits: {
-    notShown: [
-      "No live deployment is linked: the AWS environment isn't kept running.",
-      "Holdings, names and amounts in the screens are sample data from the in-memory backend.",
-      "No AWS account ids, keys or model provider keys.",
-    ],
-    deprecated: [
-      "`frontend-temp/` is a small Vite viewer used while the API was the thing under test; `frontend/` is the app.",
-    ],
-    reserved: [
-      "The design puts the UI on S3 and CloudFront. CloudFront wasn't available in the AWS account it ran on, so the static export was served from Elastic Beanstalk.",
-      "Exchange rates are an admin, on-demand call in the design, not a per-row fetch.",
-    ],
-    docsLag: [
-      "`docs/architecture-design.md` still reads as the original plan; the stack here is checked against `backend/requirements.txt` and `frontend/package.json`.",
-    ],
-    stack: [
-      {
-        title: "App",
-        rows: [
-          [
-            "UI",
-            "Next.js `15.5.23`, React `19.1.0`, `lightweight-charts` `^5.2.1`, Tailwind 4, Radix",
-          ],
-          ["API", "FastAPI `>=0.115`, Uvicorn, Pydantic Settings, httpx, PyJWT, Python 3.12"],
-          ["Markets", "CoinGecko; `vnstock` `>=4.0.5`; `feedparser` for RSS"],
-          ["Agent", "OpenAI-compatible chat completions, tool registry, SSE progress"],
-        ],
-      },
-      {
-        title: "AWS",
-        rows: [
-          ["Edge", "API Gateway HTTP API, `/api/*` proxied to FastAPI"],
-          ["Compute", "Elastic Beanstalk (API and the static export); Lambda for jobs"],
-          ["Data", "DynamoDB; S3 queried with Athena"],
-          ["Jobs and mail", "EventBridge schedule; SES (optional)"],
-          ["Infra", "CloudFormation; LocalStack for local runs"],
-        ],
-      },
-    ],
-    stackSource:
-      "From frontend/package.json and backend/requirements.txt in the public repo @786196b.",
-  },
+  lessons: [
+    "Integrating and operating a full cloud architecture across AWS services (API Gateway, Elastic Beanstalk, DynamoDB, S3, Athena, Lambda, and SES).",
+    "Running scheduled cron jobs with EventBridge and Lambda to keep snapshots, news, and email digests decoupled from user requests.",
+    "Integrating a tool-using AI agent safely scoped to each signed-in user's portfolio data.",
+    "Modeling cross-market financial logic (valuation, P&L, and allocation) and presenting it clearly in the UI.",
+  ],
 };

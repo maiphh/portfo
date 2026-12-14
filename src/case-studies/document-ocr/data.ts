@@ -19,13 +19,6 @@ export const ocr: CaseStudyData = {
     // Verbatim from projects/ocr/README.md, "## Result".
     outcome:
       "Two months after go-live: 7 templates in use. 8,000 pages processed. Average processing time about 800 ms per page. Accuracy 99.6%. About 300 hours saved.",
-    metricsNote:
-      "Two months after go-live. Average processing time about 800 ms per page. About 300 hours saved.",
-    metrics: [
-      { value: "7", label: "Templates in use" },
-      { value: "8,000", label: "Pages processed" },
-      { value: "99.6%", label: "Accuracy" },
-    ],
   },
   video: {
     src: "/work/document-ocr/motion.mp4",
@@ -306,54 +299,11 @@ export const ocr: CaseStudyData = {
       caption: "A key, a template, and the same workbook the UI exports.",
     },
   ],
-  limits: {
-    notShown: [
-      "Client documents, client field lists and extracted data.",
-      "Source code, internal identifiers and secrets.",
-    ],
-    deprecated: [
-      "Legacy SSE routes (`POST /extract/pdf`, `POST /extract/pdfs`) still run the older job path for compatible clients. They aren't the browser's start path.",
-    ],
-    reserved: [
-      "S3 storage is reserved in config and not implemented: files live in a local blob store.",
-      "Preprocessing is chosen when a run starts and frozen on the session. It isn't part of the portable template file yet.",
-    ],
-    docsLag: [
-      "Hybrid native PDF text: the code can feed a PDF's own text to the hybrid mapper for single-page units (`EXTRACTION_NATIVE_PDF_TEXT_MODE`). The README and architecture spec don't describe it yet; follow the code.",
-      "The specs still carry an old runtime stamp. Behaviour on this page was checked against the backend services, not that stamp.",
-    ],
-    stack: [
-      {
-        title: "Frontend",
-        rows: [
-          ["Framework", "Next.js `16.2.10` (App Router)"],
-          ["UI", "React `19.2.3`, TypeScript `5.9.3`"],
-          ["Styling", "Tailwind CSS `4.3.3`"],
-          ["Data fetching", "SWR `2.4.1`"],
-          ["Auth client", "@azure/msal-browser `4.30.0` (Microsoft Entra)"],
-          ["Charts and tables", "recharts, @tanstack/react-table, @xyflow/react"],
-        ],
-      },
-      {
-        title: "Backend",
-        rows: [
-          ["Language", "Python ≥ 3.11"],
-          ["API", "FastAPI `0.136.3`, Uvicorn `0.49.0`"],
-          ["ORM and migrations", "SQLAlchemy `2.0.50`, Alembic `1.18.4`"],
-          ["DB drivers", "asyncpg `0.31.0`, psycopg2-binary `2.9.12`"],
-          ["Database", "PostgreSQL `15+`, also the durable work queue"],
-          ["Job model", "In-process durable worker, `SKIP LOCKED` work units, no Redis"],
-          ["Validation and settings", "Pydantic `2.13.4`, pydantic-settings"],
-          ["HTTP and auth", "httpx `0.28.1`, PyJWT `2.13.0`"],
-          [
-            "PDF and images",
-            "pypdfium2 `5.10.1`, pdf-inspector `1.18.0`, Pillow `12.2.0`, openpyxl `3.1.5`",
-          ],
-          ["Inference", "A configurable VLM provider, or OCR + LLM providers (hybrid)"],
-          ["File storage", "Local blob store (`IMAGE_STORE_TYPE=local`)"],
-        ],
-      },
-    ],
-    stackSource: "Versions from the project's lockfiles at the time the pack was written.",
-  },
+  lessons: [
+    "Processing PDFs and page images reliably at scale across multi-stage extraction pipelines and fair job queues.",
+    "Designing a template-driven architecture so new document types are onboarded through configuration rather than code changes.",
+    "Building enterprise user management, role-based access matrices, and operational dashboards.",
+    "Exposing managed API access with scoped keys and webhooks for external services.",
+    "Translating real-world domain and insurance business logic into clean, enforceable post-processing rules.",
+  ],
 };

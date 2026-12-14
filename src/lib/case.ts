@@ -64,26 +64,6 @@ export interface CaseDive {
   point: string;
 }
 
-export interface CaseStackTable {
-  title: string;
-  rows: [piece: string, choice: string][];
-}
-
-export interface CaseLimits {
-  /** Paths that still run but aren't the main one. */
-  deprecated: string[];
-  /** Kept in data for reference; no longer rendered on the case page. */
-  docsLag: string[];
-  /** Reserved or unimplemented features the page must not claim. */
-  reserved: string[];
-  /** What stays private. */
-  notShown: string[];
-  /** Kept in data for reference; no longer rendered on the case page. */
-  stack: CaseStackTable[];
-  /** Kept in data for reference; no longer rendered on the case page. */
-  stackSource: string;
-}
-
 /** The project's promo cut. Renders only when the slug is in flags.CASE_VIDEOS (approved). */
 export interface CaseVideo {
   /** A web encode in public/ (H.264, faststart, no audio track). */
@@ -140,5 +120,6 @@ export interface CaseStudyData {
     flow: CaseFlow;
   };
   dives: CaseDive[];
-  limits: CaseLimits;
+  /** Key takeaways from building and running the project (renders the "Lessons Learned" section). */
+  lessons?: string[];
 }

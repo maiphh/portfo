@@ -539,8 +539,8 @@ html:not(.js) .cs2-video video[data-case-video] {
   min-width: 0;
 }
 
-/* 7. limits: title left, lists right (same split as overview). */
-.cs2-limits-col {
+/* 7. lessons learned: title left, list right (same split as overview). */
+.cs2-lessons-col {
   display: grid;
   grid-template-columns: minmax(9rem, 16rem) minmax(0, 1fr);
   gap: var(--s4) clamp(24px, 4vw, 56px);
@@ -549,7 +549,7 @@ html:not(.js) .cs2-video video[data-case-video] {
   margin-inline: 0;
   text-align: left;
 }
-.cs2-limits-col > h2 {
+.cs2-lessons-col > h2 {
   font-size: var(--sec-title);
   font-weight: 720;
   font-variation-settings: "wdth" 104;
@@ -559,33 +559,19 @@ html:not(.js) .cs2-video video[data-case-video] {
   margin: 0;
   text-align: left;
 }
-.cs2-limits-grid {
+.cs2-lessons ul {
   display: grid;
-  gap: var(--s7);
-  width: 100%;
-  min-width: 0;
-  text-align: left;
-}
-.cs2-limits-grid > div {
-  width: 100%;
-  min-width: 0;
-}
-.cs2-limits h3 {
-  margin-bottom: var(--s3);
-}
-.cs2-limits ul {
-  display: grid;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   margin: 0;
   padding-left: 1.1em;
   text-align: left;
 }
-.cs2-limits li {
+.cs2-lessons li {
   max-width: 42rem;
 }
 @media (max-width: 700px) {
-  .cs2-limits-col {
+  .cs2-lessons-col {
     grid-template-columns: 1fr;
     gap: var(--s3);
   }

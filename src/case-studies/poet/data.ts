@@ -15,12 +15,10 @@ export const poet: CaseStudyData = {
   hero_w: 3.14,
   overview: {
     problem:
-      "POET, a youth charity, wanted a site that tells the story of its school visits and lets people give online, with a public wall of gifts. Static pages can't be trusted to decide that a payment happened, and a donor's name shouldn't go public without someone checking it.",
+      "POET, a youth charity, needed a reliable online donation and payment service for its site, with a public wall of gifts. Static pages can't be trusted to confirm that a payment happened, and a donor's name shouldn't go public without someone checking it.",
     solution:
-      "Static pages on GitHub Pages for the story, and one Cloudflare Worker as the only process that talks to PayOS or the database. The Worker creates the payment, accepts PayOS's signed webhook, stores the gift in D1 and serves the wall, which shows a gift only after an admin publishes it.",
-  },
-  highlight: {
-    title: "From a chosen gift to a thank-you letter",
+      "As the backend developer, I built and own the payment service: one Cloudflare Worker acting as the single trusted boundary between the site, PayOS, and D1. It creates payment links, verifies PayOS's signed webhooks, records transactions in D1, and serves the moderated donor wall.",
+    outcome: "In production and actively receiving donations for the charity.",
   },
   how: {
     summary:
@@ -156,43 +154,8 @@ export const poet: CaseStudyData = {
       caption: "A drawing of the gift wall, in place of the screenshot. No donor data.",
     },
   ],
-  limits: {
-    notShown: [
-      "No photos of children: the site has real trip photos, and this page leaves them out.",
-      "Worker secrets, the D1 database id, the Cloudflare account id and admin credentials.",
-      "Real donors: the wall and the letter here use sample data.",
-    ],
-    deprecated: [
-      "The admin page still accepts a bearer token as a fallback to the username and password session.",
-    ],
-    reserved: [
-      "Gift prices on the Ủng hộ page are examples until POET confirms them, so amounts in the screenshots are samples.",
-      "Đồng hành, the corporate packages page, is a page of its own and not part of the donation flow.",
-    ],
-    docsLag: [
-      "The pack's highlights.md is one line; the donation loop on this page is taken from its README and architecture notes.",
-    ],
-    stack: [
-      {
-        title: "Site",
-        rows: [
-          [
-            "Pages",
-            "Static HTML, CSS and JavaScript; web components `site-header`, `site-footer`, `site-lightbox`",
-          ],
-          ["Fonts", "Baloo 2, Itim, Nunito"],
-          ["Hosting", "GitHub Pages from `/` on `master`"],
-        ],
-      },
-      {
-        title: "Donations",
-        rows: [
-          ["API", "Cloudflare Worker `poet-donations`, Wrangler, compatibility date 2026-01-01"],
-          ["Database", "D1 `poet-donations`"],
-          ["Checkout", "PayOS, signed webhook `/api/webhooks/payos`"],
-        ],
-      },
-    ],
-    stackSource: "From projects/poet/README.md and architecture.md.",
-  },
+  lessons: [
+    "Integrating live payment gateways and handling end-to-end donation transactions safely.",
+    "Verifying signed payment webhooks on the server so transaction state never depends on the client browser.",
+  ],
 };

@@ -16,7 +16,8 @@ export const legalRag: CaseStudyData = {
       "Payroll consultants answer from Vietnamese legal documents and must cite the exact place: the document number, the Điều and the Khoản under it. A fixed-size split drops that path, so a passage can't say which article it came from. Documents aren't one shape either: a công văn often has no Điều at all, and pages break mid-article.",
     solution:
       "Ingest every document so each stored chunk carries its place in the hierarchy, then retrieve those chunks and require the answer to cite that place. Two ingest paths do the labelling: a link's HTML is split on the page's own article anchors, and an uploaded PDF is read by a vision-language model into marked-up text that a hybrid chunker labels.",
-    outcomeTodo: "The pack leaves the result as a placeholder for Phu.",
+    outcome:
+      "Shipped as a production-ready RAG system used by the legal team to support customers. Later on, enterprise tools like Copilot better matched the company's needs with faster and stronger models.",
   },
   how: {
     summary:
@@ -183,53 +184,9 @@ export const legalRag: CaseStudyData = {
       caption: "The default fallback sentence and config defaults. Settings, not results.",
     },
   ],
-  limits: {
-    notShown: [
-      "Source documents, crawled statute text and questions people asked.",
-      "Screens of the live app, source code and internal identifiers.",
-      "A result figure, until one is confirmed for publication.",
-    ],
-    deprecated: [
-      "An earlier prototype (separate ingestion and search apps, with hybrid search) isn't on the request path.",
-      "A deterministic splitter that would write `[source | Điều N | Khoản M]` exists in the code, but nothing calls it.",
-      "The page-scrape fallback for links exists but the link upload doesn't use it.",
-    ],
-    reserved: [
-      "Reranking is built but off in the default config.",
-      "The HTML path stops at Điều: Khoản and Điểm stay inside the article body there.",
-    ],
-    docsLag: [
-      "Two defaults name different chat models; `POST /chat` uses the request's model, not the config row's.",
-      "The config row stores temperature and top-p, but the client sends fixed low values.",
-      "The client always asks for JSON, which the chunker needs; the answer prompt asks for prose. Both share it.",
-      "The embedding service's own default argument is a small local model; the live singleton uses the on-prem 4096-dimension model that the column expects.",
-    ],
-    stack: [
-      {
-        title: "Backend",
-        rows: [
-          ["Language", "Python `3.12`"],
-          ["API", "FastAPI, Uvicorn"],
-          ["Database", "PostgreSQL, SQLAlchemy, asyncpg (requests), psycopg2 (sync)"],
-          ["Vectors", "pgvector `Vector(4096)`, cosine distance"],
-          ["LLM and VLM", "On-prem LLM, chat completions over HTTP (`httpx`)"],
-          ["Embeddings", "On-prem, `qwen3-embed-8b`"],
-          ["Rerank", "sentence-transformers CrossEncoder, `BAAI/bge-reranker-v2-m3`"],
-          ["Files", "pypdfium2 page render, Docling, extract-msg, BeautifulSoup"],
-          ["Auth", "MSAL token in, PyJWT session out (Microsoft Entra)"],
-        ],
-      },
-      {
-        title: "Frontend",
-        rows: [
-          ["Framework", "Next.js `16.0.7`"],
-          ["UI", "React `19.2.0`, TypeScript 5, Tailwind CSS 4, Radix"],
-          ["Auth", "@azure/msal-browser `^4.27`"],
-          ["Answers", "react-markdown, remark-gfm"],
-        ],
-      },
-    ],
-    stackSource:
-      "Versions from the project's requirements, Dockerfile and package.json when the pack was written.",
-  },
+  lessons: [
+    "Building a custom RAG engine end-to-end without relying on heavy orchestration frameworks.",
+    "Designing a hierarchy-aware custom chunker tailored to Vietnamese legal document structures.",
+    "Applying prompt engineering to enforce grounded answers, exact citations, and explicit refusals when context is missing.",
+  ],
 };

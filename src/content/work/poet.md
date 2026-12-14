@@ -1,17 +1,16 @@
 ---
 title: Poet
-headline: A site for a youth charity.
-summary: A website for POET, a youth charity in Vietnam. It tells the story of school visits and the time spent with the children, and it takes donations through PayOS.
+headline: Payment service for a youth charity.
+summary: Backend developer handling the donation and payment service for POET, a youth charity in Vietnam. Built the PayOS checkout flow, signed webhook verification, and moderated donor wall API.
 org: Charity project
-meta: [Charity project, GitHub Pages]
+meta: [Charity project, Backend developer, PayOS]
 order: 7
 anchor: work-poet
 accent: { line: "#f6c43f", tint: "#33290f" }
 links:
-  - { label: Live site, href: https://maiphh.github.io/poet/ }
-  - { label: Repository, href: https://github.com/maiphh/poet }
+  - { label: Live site, href: https://www.poetnpo.site/ }
 ---
 
-POET is a youth charity. The site carries their line: tuổi trẻ, nhiệt huyết, nghệ thuật. Young people show up at schoolhouses, spend time with the children, and keep the stories.
+POET is a youth charity in Vietnam. As the backend developer, I handle the payment and donation service behind their site.
 
-The public site is static pages on GitHub Pages: home, the team, corporate Đồng hành packages, and an individual Ủng hộ page. Donations are created in the browser and confirmed by a PayOS webhook on a Cloudflare Worker. A gift appears on the public wall only after an admin publishes it.
+Donations are initiated from the site, processed through PayOS, and confirmed via signed webhooks on a Cloudflare Worker backed by D1. A gift appears on the public donor wall only after payment is verified and an admin publishes it.

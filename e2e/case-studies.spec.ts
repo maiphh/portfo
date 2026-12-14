@@ -327,20 +327,14 @@ test.describe("public projects: links, credit and real screenshots", () => {
     await expect(page.locator("main")).toContainText(/the first shop built on the template/i);
   });
 
-  test("POET: links, and only the vetted captures (no photos of children)", async ({ page }) => {
+  test("POET: live site link, no repo link, no photos of children", async ({ page }) => {
     await page.goto("/work/poet/");
-    await expect(page.locator('.cs2-links a[href="https://maiphh.github.io/poet/"]')).toBeVisible();
-    await expect(page.locator('.cs2-links a[href="https://github.com/maiphh/poet"]')).toBeVisible();
+    await expect(page.locator('.cs2-links a[href="https://www.poetnpo.site/"]')).toBeVisible();
+    await expect(page.locator('.cs2-links a[href*="github.com"]')).toHaveCount(0);
     const srcs = await page
       .locator("main img")
       .evaluateAll((im) => im.map((i) => i.getAttribute("src")).sort());
-    // Skill marks from the tech stack plus the two vetted captures.
-    expect(srcs.filter((s) => s?.startsWith("/work/poet/"))).toEqual(
-      ["form", "letter"].map((n) => `/work/poet/${n}.webp`),
-    );
-    expect(
-      srcs.filter((s) => !s?.startsWith("/icons/skills/") && !s?.startsWith("/work/poet/")),
-    ).toEqual([]);
+    expect(srcs.every((s) => s?.startsWith("/icons/skills/"))).toBe(true);
   });
 
   for (const slug of ["openportfo", "poet"])
