@@ -111,15 +111,45 @@ export async function handleReviews(
     );
     if (!(await env.SUPPORT_READ_LIMITER.limit({ key: digest })).success)
       return fail(429, "rate_limited", { "Retry-After": "60" });
-    const [reviews, supporters] = await env.DB.batch([
+    const [reviews, supporters, totalsRes, donations] = await env.DB.batch([
       env.DB.prepare(
         "SELECT display_name AS name, body AS text, token_id IS NOT NULL AS supporter, moderated_at AS approvedAt FROM support_reviews WHERE status='approved' ORDER BY moderated_at DESC,id DESC LIMIT 30",
       ),
       env.DB.prepare(
         "SELECT display_name AS name, preset_count AS presetCount, substr(paid_at,1,7) AS month FROM support_donations WHERE status='paid' AND display_name IS NOT NULL AND display_name <> '' AND supporter_hidden_at IS NULL ORDER BY paid_at DESC,id DESC LIMIT 30",
       ),
+      env.DB.prepare(
+        "SELECT currency, COALESCE(SUM(amount_minor), 0) AS totalMinor, COUNT(*) AS count FROM support_donations WHERE status='paid' GROUP BY currency",
+      ),
+      env.DB.prepare(
+        `SELECT
+          CASE WHEN supporter_hidden_at IS NULL THEN NULLIF(display_name, '') ELSE NULL END AS name,
+          CASE WHEN supporter_hidden_at IS NULL THEN NULLIF(private_message, '') ELSE NULL END AS note,
+          amount_minor AS amountMinor,
+          currency,
+          rail,
+          paid_at AS paidAt
+        FROM support_donations
+        WHERE status='paid'
+        ORDER BY paid_at DESC, id DESC
+        LIMIT 50`,
+      ),
     ]);
+    const byCurrency = { VND: 0, USD: 0 };
+    let totalCount = 0;
+    for (const row of (totalsRes?.results ?? []) as {
+      currency: "VND" | "USD";
+      totalMinor: number;
+      count: number;
+    }[]) {
+      if (row.currency === "VND" || row.currency === "USD") {
+        byCurrency[row.currency] = Number(row.totalMinor) || 0;
+      }
+      totalCount += Number(row.count) || 0;
+    }
     return json({
+      totals: { count: totalCount, byCurrency },
+      donations: donations?.results ?? [],
       reviews: (reviews?.results ?? []).map((value) => {
         const r = value as Record<string, unknown>;
         return { ...r, supporter: Boolean(r.supporter) };

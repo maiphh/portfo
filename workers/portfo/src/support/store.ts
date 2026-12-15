@@ -144,7 +144,12 @@ export async function cleanupSupport(db: D1Database, now = Date.now()): Promise<
       .bind(new Date(now).toISOString()),
     db
       .prepare(
-        "UPDATE support_donations SET private_message=NULL, checkout_url=NULL, qr_code=NULL WHERE id IN (SELECT id FROM support_donations WHERE (CASE WHEN paid_at IS NOT NULL AND paid_at > created_at THEN paid_at ELSE created_at END) < ? AND (private_message IS NOT NULL OR checkout_url IS NOT NULL OR qr_code IS NOT NULL) LIMIT 500)",
+        "UPDATE support_donations SET checkout_url=NULL, qr_code=NULL WHERE id IN (SELECT id FROM support_donations WHERE (CASE WHEN paid_at IS NOT NULL AND paid_at > created_at THEN paid_at ELSE created_at END) < ? AND (checkout_url IS NOT NULL OR qr_code IS NOT NULL) LIMIT 500)",
+      )
+      .bind(cutoff(30)),
+    db
+      .prepare(
+        "UPDATE support_donations SET private_message=NULL WHERE id IN (SELECT id FROM support_donations WHERE (status <> 'paid' OR supporter_hidden_at IS NOT NULL) AND (CASE WHEN paid_at IS NOT NULL AND paid_at > created_at THEN paid_at ELSE created_at END) < ? AND private_message IS NOT NULL LIMIT 500)",
       )
       .bind(cutoff(30)),
     db

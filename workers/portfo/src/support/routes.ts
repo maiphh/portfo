@@ -17,6 +17,8 @@ type Row = {
   currency: "VND" | "USD";
   amount_minor: number;
   preset_count: number | null;
+  display_name: string | null;
+  private_message: string | null;
   status: string;
   expires_at: string | null;
   paid_at: string | null;
@@ -42,6 +44,8 @@ const status = (row: Row) => ({
   amountMinor: row.amount_minor,
   currency: row.currency,
   presetCount: row.preset_count,
+  displayName: row.display_name,
+  note: row.private_message,
   expiresAt: row.expires_at,
   paidAt: row.paid_at,
 });
@@ -121,8 +125,8 @@ export async function handleSupport(req: Request, env: Env): Promise<Response> {
       if (data.rail === "polar") return cardAdapter.disabled();
       const quote = validateQuote(data.rail, data.selection);
       const name = data.displayName == null ? "" : normalizeSupportText(data.displayName, 40);
-      const message =
-        data.privateMessage == null ? "" : normalizeSupportText(data.privateMessage, 160, true);
+      const rawNote = data.note !== undefined ? data.note : data.privateMessage;
+      const message = rawNote == null ? "" : normalizeSupportText(rawNote, 160, true);
       if (
         !uuid(data.id) ||
         !keyValid(data.receiptKey) ||

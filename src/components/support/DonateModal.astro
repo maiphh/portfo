@@ -1,0 +1,140 @@
+---
+import Receipt from "./Receipt.astro";
+
+interface Props {
+  enabled?: boolean;
+  mock?: boolean;
+}
+
+const { enabled = false, mock = false } = Astro.props;
+---
+
+<dialog id="donate-modal" class="bmc-modal" aria-labelledby="donate-modal-title">
+  <div class="bmc-modal-box">
+    <header class="bmc-modal-head">
+      <h2 id="donate-modal-title" data-modal-title>
+        Buy Me Tokens
+      </h2>
+      <button type="button" class="bmc-close" data-modal-close aria-label="Close modal">
+        ×
+      </button>
+    </header>
+
+    <div class="bmc-form" data-order>
+      <div class="fld">
+        <label for="custom">Amount</label>
+        <div class="b-money">
+          <input
+            id="custom"
+            name="amount"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="50000"
+            aria-describedby="custom-help"
+          />
+          <span class="bmc-unit" data-currency-unit>
+            ₫
+          </span>
+        </div>
+        <p class="help" id="custom-help">
+          10,000 to 20,000,000 ₫ in 1,000 ₫ steps.
+        </p>
+      </div>
+
+      <div class="fld">
+        <label for="support-name">
+          Name <span class="opt">· optional, shown in history</span>
+        </label>
+        <input
+          id="support-name"
+          maxlength="40"
+          autocomplete="given-name"
+          placeholder="Leave empty to stay anonymous"
+        />
+      </div>
+
+      <div class="fld">
+        <label for="support-message">
+          Note <span class="opt">· optional, shown in history</span>
+        </label>
+        <textarea
+          id="support-message"
+          maxlength="160"
+          rows="2"
+          placeholder="Say hi or leave a short note (no links)"
+        ></textarea>
+      </div>
+
+      <div class="b-rail">
+        <p class="b-rail-l" id="rail-label">
+          Payment option
+        </p>
+        <div class="seg" role="radiogroup" aria-labelledby="rail-label">
+          <button type="button" role="radio" aria-checked="true" data-rail="payos">
+            <span>
+              <b>VietQR</b>
+              <small>Instant bank transfer · ₫</small>
+            </span>
+          </button>
+          <button type="button" disabled data-card-coming-soon>
+            <span>
+              <b>Card payments</b>
+              <small>Coming soon</small>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bmc-stage" data-status-panel hidden>
+      <div class="bmc-stage-info">
+        <h3 tabindex="-1" data-status-heading>
+          Payment unconfirmed
+        </h3>
+        <p class="bmc-stage-desc" data-status-description></p>
+        <div class="a-btns">
+          <button class="b-button b-outline" type="button" data-retry-create hidden>
+            Retry checkout
+          </button>
+          <a class="b-button b-outline" data-continue hidden>
+            Continue to secure checkout
+          </a>
+          <button class="b-button b-outline" type="button" data-recheck>
+            Recheck payment
+          </button>
+          <button class="b-button b-outline" type="button" data-copy hidden>
+            Copy note
+          </button>
+          <button class="b-button b-outline" type="button" data-save hidden>
+            Save QR image
+          </button>
+          <button class="b-button b-outline" type="button" data-new>
+            Change amount
+          </button>
+          <button class="b-button b-lime" type="button" data-done hidden>
+            Done
+          </button>
+        </div>
+        <p class="help" data-status-extra></p>
+      </div>
+      <Receipt />
+    </div>
+
+    <div class="b-go">
+      <div id="pay-challenge"></div>
+      <button type="button" class="b-button b-lime" data-pay disabled>
+        Pay with VietQR →
+      </button>
+      <p class="help" data-pay-help>
+        A QR opens for your banking app. No account needed.
+      </p>
+      <p role="status" data-pay-error>
+        {enabled
+          ? "Preparing secure payment…"
+          : mock
+            ? "Demo mode · No real payment is charged."
+            : "Support is currently unavailable."}
+      </p>
+    </div>
+  </div>
+</dialog>

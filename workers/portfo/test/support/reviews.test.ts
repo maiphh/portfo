@@ -76,11 +76,44 @@ describe("review queue and moderation", () => {
     expect((await submit(3)).status).toBe(201);
     expect((await request(`/api/support/review-token/${donationId}`, {}, key)).status).toBe(410);
     const before = (await (await request("/api/support/wall")).json()) as {
+      totals: { count: number; byCurrency: { VND: number; USD: number } };
+      donations: {
+        name: string | null;
+        note: string | null;
+        amountMinor: number;
+        currency: string;
+        rail: string;
+        paidAt: string;
+      }[];
       reviews: unknown[];
       supporters: unknown[];
     };
     expect(before.reviews).toHaveLength(0);
-    expect(JSON.stringify(before)).not.toContain("private words");
+    expect(before.totals).toEqual({ count: 1, byCurrency: { VND: 0, USD: 300 } });
+    expect(before.donations).toHaveLength(1);
+    expect(before.donations[0]).toMatchObject({
+      name: "Donor",
+      note: "private words",
+      amountMinor: 300,
+      currency: "USD",
+      rail: "polar",
+    });
+    const anonId = "22222222-2222-4222-8222-222222222222";
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO support_donations (id,receipt_key_hash,request_fingerprint,rail,currency,amount_minor,display_name,private_message,status,created_at,updated_at,paid_at) VALUES (?,?,?,'payos','VND',50000,NULL,'for claude','paid',?,?,?)",
+    )
+      .bind(anonId, await sha256Hex(key), "fp-anon", now, now, now)
+      .run();
+    const withAnon = (await (await request("/api/support/wall")).json()) as {
+      totals: { count: number; byCurrency: { VND: number; USD: number } };
+      donations: { name: string | null; note: string | null; amountMinor: number }[];
+    };
+    expect(withAnon.totals).toEqual({ count: 2, byCurrency: { VND: 50000, USD: 300 } });
+    expect(withAnon.donations.find((d) => d.amountMinor === 50000)).toMatchObject({
+      name: null,
+      note: "for claude",
+    });
     expect(
       (await request(`/api/support/admin/reviews/${id(winner)}`, { action: "approve" })).status,
     ).toBe(401);
@@ -111,9 +144,17 @@ describe("review queue and moderation", () => {
         )
       ).status,
     ).toBe(200);
-    expect(
-      ((await (await request("/api/support/wall")).json()) as { supporters: unknown[] }).supporters,
-    ).toHaveLength(0);
+    const afterHide = (await (await request("/api/support/wall")).json()) as {
+      totals: { count: number; byCurrency: { VND: number; USD: number } };
+      donations: { name: string | null; note: string | null; amountMinor: number }[];
+      supporters: unknown[];
+    };
+    expect(afterHide.supporters).toHaveLength(0);
+    expect(afterHide.totals).toEqual({ count: 2, byCurrency: { VND: 50000, USD: 300 } });
+    expect(afterHide.donations.find((d) => d.amountMinor === 300)).toMatchObject({
+      name: null,
+      note: null,
+    });
     expect(
       (await request(`/api/support/admin/reviews/${id(winner)}`, { action: "hide" }, "admin"))
         .status,
@@ -153,20 +194,60 @@ describe("review queue and moderation", () => {
   });
   it("cleans sensitive content without deleting payment records", async () => {
     await paid();
+    const unpaidId = "33333333-3333-4333-8333-333333333333";
+    const hiddenId = "44444444-4444-4444-8444-444444444444";
+    await env.DB.prepare(
+      "INSERT INTO support_donations (id,receipt_key_hash,request_fingerprint,rail,currency,amount_minor,display_name,private_message,status,created_at,updated_at,checkout_url,qr_code) VALUES (?,?,?,'payos','VND',50000,'Expired','old note','expired','2020-01-01T00:00:00.000Z','2020-01-01T00:00:00.000Z','https://example.test','qr')",
+    )
+      .bind(unpaidId, await sha256Hex(key), "fp-unpaid")
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO support_donations (id,receipt_key_hash,request_fingerprint,rail,currency,amount_minor,display_name,private_message,supporter_hidden_at,status,created_at,updated_at,paid_at) VALUES (?,?,?,'payos','VND',25000,'Hidden','hidden note','2020-01-02T00:00:00.000Z','paid','2020-01-01T00:00:00.000Z','2020-01-01T00:00:00.000Z','2020-01-01T00:00:00.000Z')",
+    )
+      .bind(hiddenId, await sha256Hex(key), "fp-hidden")
+      .run();
     challenge();
     await submit(20);
     await env.DB.prepare(
       "UPDATE support_reviews SET status='rejected', moderated_at='2020-01-01T00:00:00.000Z', created_at='2020-01-01T00:00:00.000Z'",
     ).run();
     await env.DB.prepare(
-      "UPDATE support_donations SET paid_at='2020-01-01T00:00:00.000Z', created_at='2020-01-01T00:00:00.000Z'",
-    ).run();
+      "UPDATE support_donations SET paid_at='2020-01-01T00:00:00.000Z', created_at='2020-01-01T00:00:00.000Z', checkout_url='https://example.test', qr_code='qr' WHERE id=?",
+    )
+      .bind(donationId)
+      .run();
     await cleanupSupport(env.DB);
     expect(
       await env.DB.prepare("SELECT body,ip_digest FROM support_reviews").first(),
     ).toMatchObject({ body: "", ip_digest: null });
     expect(
-      await env.DB.prepare("SELECT status,private_message FROM support_donations").first(),
+      await env.DB.prepare(
+        "SELECT status,private_message,checkout_url,qr_code FROM support_donations WHERE id=?",
+      )
+        .bind(donationId)
+        .first(),
+    ).toMatchObject({
+      status: "paid",
+      private_message: "private words",
+      checkout_url: null,
+      qr_code: null,
+    });
+    expect(
+      await env.DB.prepare(
+        "SELECT status,private_message,checkout_url,qr_code FROM support_donations WHERE id=?",
+      )
+        .bind(unpaidId)
+        .first(),
+    ).toMatchObject({
+      status: "expired",
+      private_message: null,
+      checkout_url: null,
+      qr_code: null,
+    });
+    expect(
+      await env.DB.prepare("SELECT status,private_message FROM support_donations WHERE id=?")
+        .bind(hiddenId)
+        .first(),
     ).toMatchObject({ status: "paid", private_message: null });
   });
   it("removes expired checkout artifacts while retaining active recovery and private messages", async () => {

@@ -52,18 +52,18 @@ test("Wall and BMC open from their preview panels", async ({ page, isMobile }) =
   await page.goto("/#work");
   await expect(nav).toBeVisible();
   if (isMobile) await nav.getByText("Menu", { exact: true }).tap();
-  const bmc = controls.getByText("BMC", { exact: true });
+  const bmc = controls.getByText("Tokens", { exact: true });
   if (isMobile) await bmc.tap();
   else await bmc.hover();
   const bmcPanel = bmc.locator("..").locator(".nav-panel");
-  await expect(bmcPanel.getByText("Buy me Claude", { exact: true })).toBeVisible();
-  await expect(bmcPanel.getByRole("link", { name: "Open Buy me Claude" })).toHaveAttribute(
+  await expect(bmcPanel.getByText("Buy Me Tokens", { exact: true })).toBeVisible();
+  await expect(bmcPanel.getByRole("link", { name: "Open Buy Me Tokens" })).toHaveAttribute(
     "href",
     "/buy-me-claude",
   );
-  await bmcPanel.getByRole("link", { name: "Open Buy me Claude" }).click();
+  await bmcPanel.getByRole("link", { name: "Open Buy Me Tokens" }).click();
   await expect(page).toHaveURL(/\/buy-me-claude\/?$/);
-  await expect(page.getByRole("heading", { name: "Buy me a Claude" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Buy Me Tokens" })).toBeVisible();
 });
 
 test("case studies show the nav on arrival and support keyboard disclosure", async ({
@@ -93,7 +93,7 @@ test("the navbar fits on a narrow phone", async ({ page, isMobile }) => {
   const nav = page.getByRole("navigation", { name: "Primary" });
   await expect(nav.getByRole("link", { name: "Get in Touch" })).toBeInViewport({ ratio: 1 });
   await nav.getByText("Menu", { exact: true }).tap();
-  await expect(nav.locator(".nav-mobile").getByText("BMC", { exact: true })).toBeInViewport({
+  await expect(nav.locator(".nav-mobile").getByText("Tokens", { exact: true })).toBeInViewport({
     ratio: 1,
   });
 });

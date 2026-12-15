@@ -1,62 +1,97 @@
 ---
 import "~/styles/support.css";
 import "~/styles/support-footer.css";
-import SupportOrder from "./SupportOrder.astro";
-import Receipt from "./Receipt.astro";
-import ReviewForm from "./ReviewForm.astro";
-import SupportWall from "./SupportWall.astro";
+import { USE_MOCKS } from "~/lib/flags";
+import DonateModal from "./DonateModal.astro";
+
 const { returning = false } = Astro.props;
-const enabled = import.meta.env.PUBLIC_SUPPORT_ENABLED === "true";
+const liveEnabled = import.meta.env.PUBLIC_SUPPORT_ENABLED === "true";
+const mockMode = !liveEnabled && USE_MOCKS;
 ---
 
 <div
   id="support"
-  data-enabled={String(enabled)}
+  data-enabled={String(liveEnabled)}
+  data-mock={String(mockMode)}
   data-returning={String(returning)}
   data-worker={import.meta.env.PUBLIC_WORKER_URL || ""}
   data-site-key={import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || ""}
 >
-  <section class="b-hero wrap" aria-labelledby="support-title">
-    <div class="b-head">
-      <h1 id="support-title">Buy me a Claude</h1>
+  <section class="bmc-hero wrap" aria-labelledby="support-title">
+    <div class="bmc-intro">
+      <p class="bmc-eyebrow">
+        <svg class="cl" viewBox="0 0 64 64" aria-hidden="true">
+          <use href="#claude"></use>
+        </svg>
+        <span>TOKENS · OPTIONAL</span>
+      </p>
+      <h1 id="support-title">Buy Me Tokens</h1>
       <p class="b-lead">
-        A small thank-you for what I build and share here. Optional, and the site stays free. You’ll
-        get a receipt.
+        A small thank-you to keep the AI subscriptions running. Optional, and the site stays free.
       </p>
-    </div>
-    <SupportOrder />
-    <Receipt />
-    <div class="b-go">
-      <div id="pay-challenge"></div>
-      <button type="button" class="b-button b-lime" data-pay disabled>
-        Pay 75,000 ₫ with VietQR →
-      </button>
-      <p class="help" data-pay-help>
-        A QR opens for your banking app. No account needed.
-      </p>
-      <p role="status" data-pay-error>
-        {enabled ? "Preparing secure payment…" : "Support is currently unavailable."}
-      </p>
+      <div class="bmc-actions">
+        <button type="button" class="b-button b-lime bmc-cta" data-open-donate disabled>
+          Donate <span aria-hidden="true">→</span>
+        </button>
+        {!liveEnabled && !mockMode && <p class="help">Support is currently unavailable.</p>}
+      </div>
       <noscript>
-        JavaScript is needed for secure payment, status updates and verification.{" "}
+        JavaScript is needed for secure payment, status updates, and live history.{" "}
         {returning &&
           "Payment has not been confirmed here; return to the tab where you started or contact Phu for help."}
       </noscript>
     </div>
+
+    <aside class="bmc-stats" aria-label="Total subscription funded">
+      <p class="bmc-stat-label">SUBSCRIPTION FUNDED</p>
+      <p class="bmc-stat-value" data-total-amount>
+        —
+      </p>
+      <p class="bmc-stat-sub" data-total-secondary>
+        $20 / month
+      </p>
+      <div class="bmc-pile" data-token-pile aria-hidden="true">
+        <div class="bmc-pile-stage" data-pile-stage></div>
+        <p class="bmc-pile-empty" data-pile-empty>
+          No tokens dropped yet
+        </p>
+      </div>
+      <div class="bmc-stat-foot">
+        <span data-total-count>— donations</span>
+        <span>$20 = 1 month</span>
+      </div>
+    </aside>
   </section>
-  <section class="b-notes wrap" id="notes">
-    <div class="b-nhead">
-      <h2>Notes</h2>
+
+  <section class="bmc-alerts wrap" data-alerts hidden>
+    <div class="bmc-banner" data-active-banner hidden>
+      <p data-active-banner-text></p>
+      <button type="button" class="b-button b-outline" data-reopen-receipt>
+        View receipt
+      </button>
     </div>
-    <div class="b-ngrid">
-      <ReviewForm />
-      <SupportWall />
-    </div>
-    <div class="b-ledgerwrap">
-      <h3>Supporters</h3>
-      <div data-supporters>Published supporters could not load without JavaScript.</div>
+    <div class="bmc-prev" data-previous-receipts hidden>
+      <p class="help">Previous receipts in this tab:</p>
+      <div class="a-btns" data-receipt-links></div>
     </div>
   </section>
+
+  <section class="bmc-history wrap" aria-labelledby="history-title">
+    <div class="bmc-hhead">
+      <h2 id="history-title">Donate history</h2>
+      <p class="bmc-hmeta" data-history-meta>
+        Confirmed donations
+      </p>
+    </div>
+    <div data-history>
+      <noscript>Donation history requires JavaScript.</noscript>
+    </div>
+    <button type="button" class="b-button b-outline" data-wall-retry hidden>
+      Retry loading history
+    </button>
+  </section>
+
+  <DonateModal enabled={liveEnabled} mock={mockMode} />
 </div>
 <script>
   import "~/scripts/support/index";
